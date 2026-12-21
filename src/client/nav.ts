@@ -1,4 +1,5 @@
 import type { ItemKind } from "../shared/types"
+import { itemSigil } from "./i18n"
 
 export type MainPage = "inbox" | "activity" | "runs"
 
@@ -46,5 +47,5 @@ export function isItemParams(params: unknown): params is ItemParams {
 }
 
 export function itemTitle(kind: ItemKind, number: number) {
-  return `${kind === "mr" ? "!" : "#"}${number}`
+  return `${itemSigil(kind)}${number}`
 }

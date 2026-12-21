@@ -30,7 +30,7 @@ import {
   reviewPrompt,
 } from "./actions"
 import { DiffView, FileBlock, statusCode } from "./diff"
-import { t, formatDate } from "./i18n"
+import { itemSigil, setForge, t, useForge, formatDate } from "./i18n"
 import { nav } from "./nav"
 import { setCurrentRepo } from "./mentions"
 import {
@@ -57,6 +57,7 @@ import {
 } from "./ui"
 
 export function ItemPage(props: { repo: string; kind: ItemKind; number: number; sessionId: string; cwd: string; onClose?: () => void }) {
+  useForge()
   const item = useItem(props.repo, props.number, props.kind)
   const [tab, setTab] = useState<"overview" | "files" | "checks">("overview")
   const [dialog, setDialog] = useState<"comment" | "close" | "edit" | "start" | "merge" | undefined>()
@@ -71,9 +72,14 @@ export function ItemPage(props: { repo: string; kind: ItemKind; number: number; 
   // Only an open merge request takes a verdict, and GitLab refuses one from its own author.
   const reviews = useReviews(props.repo, props.number, item.data?.kind === "mr" && item.data?.state === "OPEN")
   const data = item.data
+  const provider = item.data?.provider ?? overview.data?.remote?.provider
   useEffect(() => {
     setCurrentRepo(props.repo)
   }, [props.repo])
+
+  useEffect(() => {
+    setForge(provider)
+  }, [provider])
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["item", props.repo, props.number] })
@@ -161,6 +167,7 @@ export function ItemPage(props: { repo: string; kind: ItemKind; number: number; 
   const currentDraft = drafts.data?.find((draft) => draft.sessionID === props.sessionId) ?? undefined
   const otherDraft = drafts.data?.find((draft) => draft.sessionID !== props.sessionId)
   const mine = reviews.data?.mine ?? false
+  const github = provider === "github"
 
   const menu: MenuEntry[] = [
     { label: t("Edit"), icon: "settings", onSelect: () => setDialog("edit") },
@@ -182,7 +189,7 @@ export function ItemPage(props: { repo: string; kind: ItemKind; number: number; 
       <div className="glp-topbar">
         <StateIcon kind={data.kind} state={data.state} draft={data.draft} />
         <span className="glp-repo glp-ellipsis" style={{ maxWidth: "none", flex: 1 }}>
-          <span className="glp-faint">{data.repo}{data.kind === "mr" ? "!" : "#"}</span>{data.number}
+          <span className="glp-faint">{data.repo}{itemSigil(data.kind)}</span>{data.number}
           <span style={{ fontWeight: 400, marginLeft: 6 }}>{data.title}</span>
         </span>
         <div className="glp-topbar-actions">
@@ -253,7 +260,7 @@ export function ItemPage(props: { repo: string; kind: ItemKind; number: number; 
               <div className="glp-col" style={{ gap: 3 }}>
                 <strong style={{ fontSize: 11.5 }}>{data.kind === "mr" ? t("Closes") : t("Linked merge requests")}</strong>
                 <div className="glp-row" style={{ flexWrap: "wrap" }}>
-                  {data.links.map((link) => <button key={`${link.repo}#${link.number}`} type="button" className="glp-chip" style={{ border: 0, cursor: "pointer" }} onClick={() => nav.openItem({ repo: link.repo, kind: data.kind === "mr" ? "issue" : "mr", number: link.number })}>{link.repo === data.repo ? "" : `${link.repo} `}{data.kind === "mr" ? "#" : "!"}{link.number}</button>)}
+                  {data.links.map((link) => <button key={`${link.repo}#${link.number}`} type="button" className="glp-chip" style={{ border: 0, cursor: "pointer" }} onClick={() => nav.openItem({ repo: link.repo, kind: data.kind === "mr" ? "issue" : "mr", number: link.number })}>{link.repo === data.repo ? "" : `${link.repo} `}{itemSigil(data.kind === "mr" ? "issue" : "mr")}{link.number}</button>)}
                 </div>
               </div>
             ) : null}
@@ -272,7 +279,7 @@ export function ItemPage(props: { repo: string; kind: ItemKind; number: number; 
                     <span>· {formatDate(entry.created, "long")}</span>
                     <span className="glp-spacer" />
                     <button type="button" className="glp-chip" style={{ border: 0, cursor: "pointer" }} onClick={async () => {
-                      const text = `> @${entry.author} in ${data.repo}${data.kind === "mr" ? "!" : "#"}${data.number}:\n\n${entry.body}`
+                      const text = `> @${entry.author} in ${data.repo}${itemSigil(data.kind)}${data.number}:\n\n${entry.body}`
                       const { quoteToChat } = await import("./api")
                       await quoteToChat(props.sessionId, props.cwd, text)
                     }}>{t("Add to chat")}</button>
@@ -323,7 +330,7 @@ export function ItemPage(props: { repo: string; kind: ItemKind; number: number; 
           />
         ) : null}
 
-        {tab === "checks" ? <ChecksView repo={props.repo} item={data} /> : null}
+        {tab === "checks" ? <ChecksView repo={props.repo} item={data} github={github} /> : null}
       </div>
 
       <CommentDialog open={dialog === "comment"} repo={props.repo} kind={data.kind} numbers={[props.number]} sessionID={props.sessionId} mode="item" onClose={() => setDialog(undefined)} onDone={refresh} />
@@ -446,7 +453,7 @@ export function EditProposalDialog(props: { action: AgentAction | undefined; onC
         </>
       }
     >
-      {props.action ? <div className="glp-dim">{props.action.repo}{props.action.item === "mr" ? "!" : "#"}{props.action.number} · {props.action.title}</div> : null}
+        {props.action ? <div className="glp-dim">{props.action.repo}{itemSigil(props.action.item)}{props.action.number} · {props.action.title}</div> : null}
       {error ? <InlineError error={error} /> : null}
       {kind === "close" && props.action?.item === "issue" ? (
         <label className="glp-col" style={{ gap: 4 }}>
@@ -806,10 +813,33 @@ function ThreadCard(props: { repo: string; number: number; thread: Thread; onDon
   )
 }
 
-function ChecksView(props: { repo: string; item: Item }) {
+function GithubChecks(props: { item: Item }) {
+  const checks = props.item.pr?.checks ?? []
+  return (
+    <div className="glp-checks">
+      <div className="glp-row">
+        <Icon name="pipeline" size={13} />
+        <strong style={{ flex: 1 }}>{t("Checks")} · {props.item.pr?.sha.slice(0, 7)}</strong>
+        <span className="glp-faint">{checks.length}</span>
+      </div>
+      {checks.length === 0 ? <Empty icon="pipeline">{t("No workflow runs for this pull request.")}</Empty> : null}
+      {checks.map((check, index) => (
+        <div key={`${check.name}-${check.id ?? index}`} className="glp-check-row">
+          <CheckDot state={check.state} />
+          <span className="glp-ellipsis" style={{ flex: 1 }}>{check.name}</span>
+          <span className="glp-faint" style={{ fontSize: 10.5 }}>{check.state}</span>
+          {check.url ? <Button size="sm" variant="ghost" icon="external" onClick={() => check.url && openExternal(check.url)}>{t("Open on GitHub")}</Button> : null}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function ChecksView(props: { repo: string; item: Item; github?: boolean }) {
   const pipeline = props.item.pr?.checks[0]
-  const run = useRun(props.repo, pipeline?.id ?? 0, !!pipeline?.id)
+  const run = useRun(props.repo, pipeline?.id ?? 0, !!pipeline?.id && !props.github)
   const [job, setJob] = useState<number>()
+  if (props.github) return <GithubChecks item={props.item} />
   if (!pipeline) {
     return <Empty icon="pipeline">{t("No pipeline for this merge request.")}<div className="glp-faint" style={{ fontSize: 11 }}>{t("Pipeline checks come from the MR's head pipeline.")}</div></Empty>
   }

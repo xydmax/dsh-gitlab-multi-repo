@@ -3,7 +3,7 @@ import { createPortal } from "react-dom"
 import { colorFor, findRefs, initials, relativeAge } from "../shared/core"
 import type { ItemKind, Label } from "../shared/types"
 import { dismissToast, useToasts, type Toast } from "./api"
-import { t } from "./i18n"
+import { itemSigil, t } from "./i18n"
 
 export function Icon(props: { name: string; size?: number; className?: string; style?: CSSProperties }) {
   const size = props.size ?? 14
@@ -24,6 +24,9 @@ export function Icon(props: { name: string; size?: number; className?: string; s
     switch (props.name) {
       case "gitlab":
         return <path fill="currentColor" stroke="none" d="M8 14.2 3.1 10.7a.45.45 0 0 1-.16-.5l.9-2.75L5.9 1.9a.3.3 0 0 1 .57 0L8 5.55l1.53-3.65a.3.3 0 0 1 .57 0l2.06 5.55.9 2.75a.45.45 0 0 1-.16.5Z" />
+      case "github":
+        // GitHub mark (Octicons, MIT): https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg
+        return <path fill="currentColor" stroke="none" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
       case "branch":
         return <><circle cx="4.2" cy="3.4" r="1.6" /><circle cx="4.2" cy="12.6" r="1.6" /><circle cx="11.8" cy="5.2" r="1.6" /><path d="M4.2 5v6M11.8 6.8c0 2.2-1.8 3-4 3.4-1.6.3-2.6.8-3.2 1.3" /></>
       case "chevron-down": return <path d="m4.5 6.2 3.5 3.6 3.5-3.6" />
@@ -400,7 +403,7 @@ function inline(text: string, repo: string | undefined, open: ((kind: ItemKind, 
         nodes.push(
           <a
             key={key++}
-            href={target ? `${kind === "mr" ? "!" : "#"}${ref[3]}` : undefined}
+        href={target ? `${itemSigil(kind)}${ref[3]}` : undefined}
             className="glp-mention"
             onClick={(event) => {
               event.preventDefault()

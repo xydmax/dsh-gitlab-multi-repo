@@ -182,7 +182,7 @@ export function createAgent(deps: AgentDeps) {
       const text = message(error)
       const wait = backoff(text, tries)
       if (wait === undefined || worker.stopped) return { error: tries > 0 ? `${text} (after ${tries} retries)` : text }
-      await patch(action, { error: `GitLab rate limit; retrying in ${Math.round(wait / 1000)} s.` })
+    await patch(action, { error: `Hosting API rate limit; retrying in ${Math.round(wait / 1000)} s.` })
       await sleep(wait)
       return attempt(action, tries + 1, progress)
     }
@@ -341,7 +341,7 @@ export function createAgent(deps: AgentDeps) {
     if (actions.length === 0) return [`Nothing was proposed on ${repo}.`, ...notProposed].join("\n")
     if (!queue.auto) {
       return [
-        `Proposed ${plural(actions.length, "action")} on ${repo} (batch ${batch}). ${actions.length === 1 ? "It is" : "They are"} waiting for the user's approval in the GitLab panel:`,
+    `Proposed ${plural(actions.length, "action")} on ${repo} (batch ${batch}). ${actions.length === 1 ? "It is" : "They are"} waiting for the user's approval in the plugin panel:`,
         ...actions.map((action) => `- ${mark(action)}${action.number}${action.title ? ` "${action.title}"` : ""}: ${describe(action)}`),
         ...notProposed,
         "",
@@ -366,7 +366,7 @@ export function createAgent(deps: AgentDeps) {
     const page = await gitlab.searchAny(remote, kind, query, typeof value.cursor === "string" && value.cursor ? value.cursor : null, typeof value.limit === "number" ? Math.min(100, Math.max(1, Math.floor(value.limit))) : 30)
     return [
       `${repo}: ${plural(page.total, "result")}${query ? ` for \`${query}\`` : ""}${page.items.length < page.total ? `, showing ${page.items.length}` : ""}.`,
-      ...page.items.map(searchLine),
+      ...page.items.map((item) => searchLine(item, remote.provider)),
       ...(page.cursor ? ["", `More: call again with cursor "${page.cursor}".`] : []),
     ].join("\n")
   }
@@ -526,7 +526,7 @@ export function createAgent(deps: AgentDeps) {
       updatedAt: now,
     })
     return [
-      `Drafted a review of ${repo}!${number} with ${review.comments.length} inline comment${review.comments.length === 1 ? "" : "s"}. The user reviews and submits it in the GitLab panel.`,
+    `Drafted a review of ${repo}!${number} with ${review.comments.length} inline comment${review.comments.length === 1 ? "" : "s"}. The user reviews and submits it in the plugin panel.`,
       ...(event !== review.event ? [`The suggested verdict is "COMMENT": GitLab does not let the user ${review.event === "APPROVE" ? "approve" : "request changes on"} their own merge request.`] : []),
       ...(replaced ? ["It replaces the draft you made earlier in this session."] : []),
       "Don't submit it another way (such as glab in the shell); stop here unless the user asks for more.",
@@ -572,7 +572,7 @@ export function createAgent(deps: AgentDeps) {
     return { sessionID, cwd: String(cwd) }
   }
 
-  const REPO = { type: "string", description: "Project as group/project (subgroups allowed). Omit it to use the GitLab project of this session's working directory." }
+  const REPO = { type: "string", description: "Project as group/project (GitLab, subgroups allowed) or owner/repo (GitHub). Omit it to use the hosting project of this session's working directory." }
   const NUMBERS = {
     type: "array",
     items: { type: "integer", minimum: 1 },
@@ -581,13 +581,13 @@ export function createAgent(deps: AgentDeps) {
     description: `Issue or merge request numbers (IIDs), up to ${MAX_BATCH}. Each becomes its own action that the user approves or skips.`,
   }
   const NOTE = { type: "string", description: 'One short sentence telling the user why, shown next to each action, e.g. "Same crash as #120, which has the fix".' }
-  const ITEM_KIND = { type: "string", enum: ["issue", "mr"], description: "GitLab numbers issues (#) and merge requests (!) separately. Pass issue or mr when both exist with this number; otherwise it is inferred." }
+  const ITEM_KIND = { type: "string", enum: ["issue", "mr"], description: "Issue or pull/merge request. GitLab numbers issues (#) and merge requests (!) separately; GitHub shares one number space for issues and PRs. Pass issue or mr to disambiguate; otherwise it is inferred." }
   const APPROVAL =
     "Nothing is written right away: each number becomes a proposed action the user approves, edits or skips in the GitLab panel, and the result lists what was proposed. When the user has turned on auto-run for this session, the actions run at once instead and the result reports each outcome. Don't propose the same thing twice or run it another way (such as glab in the shell); use the gitlab_multi_repo_actions tool to see what the user decided."
 
   tool(
     "gitlab_multi_repo_search",
-    "Search a GitLab project's issues or merge requests and get a compact list: number, kind, state, title, labels, author, age and comment count, with the total. Read-only, runs at once. Pass kind to choose issues or merge requests (GitLab numbers them separately); without it, is:mr in the query selects merge requests and anything else lists issues. Query accepts words plus GitLab-friendly qualifiers such as is:open, is:closed, is:merged, label:bug, author:@me, assignee:@me, reviewer:@me, milestone:v1, no:assignee, sort:created-desc or sort:updated-desc. Use cursor from a result for the next page, and gitlab_multi_repo_view to read one item in full.",
+    "Search a GitHub or GitLab project's issues or pull/merge requests and get a compact list: number, kind, state, title, labels, author, age and comment count, with the total. Read-only, runs at once. Pass kind to choose issues or pull/merge requests; on GitHub it is needed when an issue and PR share a number. Query accepts words plus qualifiers such as is:open, is:closed, is:merged, label:bug, author:@me, assignee:@me, reviewer:@me, milestone:v1, no:assignee, sort:created-desc or sort:updated-desc. Use cursor from a result for the next page, and gitlab_multi_repo_view to read one item in full.",
     {
       type: "object",
       properties: {
@@ -605,7 +605,7 @@ export function createAgent(deps: AgentDeps) {
 
   tool(
     "gitlab_multi_repo_view",
-    "Read one GitLab issue or merge request: title, state, author, labels, assignees, milestone, description and the latest comments (long text is cut), and for a merge request its branches, review state and pipeline. Also lists the agent actions already proposed or done on it in this session. Read-only, runs at once.",
+    "Read one GitHub or GitLab issue or pull/merge request: title, state, author, labels, assignees, milestone, description and the latest comments (long text is cut), and for a pull/merge request its branches, review state and checks/pipeline. Also lists the agent actions already proposed or done on it in this session. Read-only, runs at once.",
     {
       type: "object",
       properties: {
@@ -998,7 +998,7 @@ export function createAgent(deps: AgentDeps) {
 
   const gitlabRemote = async (repo: string) => {
     const remote = gitlab.remoteOf(repo)
-    if (!remote) throw new Error(`No GitLab remote is known for ${repo}. Open the panel in that project first.`)
+    if (!remote) throw new Error(`No GitHub or GitLab remote is known for ${repo}. Open the panel in that project first.`)
     return remote
   }
 
@@ -1066,10 +1066,11 @@ function triageStatus(queue: AgentQueue, since: number, isQuiet: boolean) {
   ].join("\n")
 }
 
-function searchLine(item: { number: number; kind: "issue" | "mr"; state: string; draft: boolean; title: string; labels: { name: string }[]; author: string; created: string; comments: number }) {
+function searchLine(item: { number: number; kind: "issue" | "mr"; state: string; draft: boolean; title: string; labels: { name: string }[]; author: string; created: string; comments: number }, provider: "gitlab" | "github" = "gitlab") {
   const state = item.draft && item.state === "OPEN" ? "draft" : item.state.toLowerCase()
   const labels = item.labels.length > 0 ? ` [${item.labels.map((label) => label.name).join(", ")}]` : ""
-  return `${item.kind === "mr" ? "!" : "#"}${item.number} ${item.kind === "mr" ? "MR" : "issue"} ${state}: ${item.title}${labels} · @${item.author} · ${age(item.created)} · ${plural(item.comments, "comment")}`
+  const github = provider === "github"
+  return `${item.kind === "mr" && !github ? "!" : "#"}${item.number} ${item.kind === "mr" ? (github ? "PR" : "MR") : "issue"} ${state}: ${item.title}${labels} · @${item.author} · ${age(item.created)} · ${plural(item.comments, "comment")}`
 }
 
 function age(date: string) {

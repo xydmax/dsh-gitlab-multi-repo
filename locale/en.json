@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "GitLab Multi-Repo",
-    "description": "Git and GitLab for DeepSeek Harness: changes, commit graph, branches, merge requests, issues, pipelines, reviews, triage and agent tools with an approval queue."
+    "title": "GitHub / GitLab Multi-Repo",
+    "description": "Git with automatic GitHub or GitLab hosting: changes, commit graph, branches, pull/merge requests, issues, Actions/pipelines, reviews, triage and agent tools with an approval queue."
   }
 }

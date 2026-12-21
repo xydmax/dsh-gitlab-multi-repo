@@ -1,6 +1,6 @@
-# dsh-gitlab-multi-repo（GitLab 多仓库）
+# dsh-gitlab-multi-repo（GitHub / GitLab 多仓库）
 
-面向 DeepSeek Harness 的 Git / GitLab 侧边栏插件，可在当前 Git 仓库及已检出的 Git 子模块之间切换，并对所选检出执行 Git 和 GitLab 操作。
+面向 DeepSeek Harness 的 Git / GitHub / GitLab 侧边栏插件，可在当前 Git 仓库及已检出的 Git 子模块之间切换。插件按所选仓库的 remote 自动识别托管平台：GitHub 仓库显示 PR、Issues 与 Actions，GitLab 仓库显示 MR、议题与流水线。
 
 > **非官方衍生版**：本项目基于 [caimc21069065-prog/dsh-gitlab-panel](https://github.com/caimc21069065-prog/dsh-gitlab-panel) 的 0.1.0 版本（commit `e3e41e4087d5ef9a831ec60025d74f0d23e5a00b`）修改而来。上游项目是 [neriousy/opencode-github-panel](https://github.com/neriousy/opencode-github-panel) 的 GitLab 改编版。原项目与本衍生项目均按 MIT License 发布，完整版权声明见 [LICENSE](LICENSE)。
 >
@@ -10,6 +10,7 @@
 
 - **顶栏仓库选择器**：点击顶栏项目/仓库名称，选择本仓库或已检出的 Git 子模块。
   显式列出子模块相对路径；未检出或不可用条目标为禁用。
+- **自动识别 GitHub / GitLab**：`github.com` 识别为 GitHub，其余远程按 GitLab 处理；页面文案、MR/PR、议题、流水线/Actions、搜索和常用写操作随仓库切换。自建 GitHub Enterprise 可通过 `githubHost` 配置。
 - 如果当前会话目录本身不是 Git 仓库，仓库选择器会扫描该目录的直接子文件夹，列出其中的 Git 仓库供切换。只扫描一层，跳过隐藏目录和 `node_modules`。
 - 所选仓库确定变更、历史、分支操作、GitLab 项目与 Agent 操作的本地上下文。
   **不改会话 cwd，不切换工作区，不执行 submodule init/update**；切换会话目录或会话后回到根仓库。
@@ -78,11 +79,23 @@ dsh web --patch /absolute/path/to/dsh-gitlab-multi-repo/cordis.patch.yml
 | `project` | `GITLAB_PROJECT` | 项目路径 `group/subgroup/project`；默认从 `origin` 等 remote 解析 |
 | `token` | `GITLAB_TOKEN` / `GITLAB_PRIVATE_TOKEN` / `GLAB_TOKEN` | Personal Access Token（`api` scope） |
 | `tokenEnv` | — | 存放 Token 的环境变量名 |
+| `provider` | — | `auto`（默认）按 remote 自动识别；`github` / `gitlab` 可强制指定 |
+| `githubHost` | `GITHUB_HOST` | 自建 GitHub Enterprise 主机名；`github.com` 无需配置 |
+| `githubApiBase` | `GITHUB_API_URL` | GitHub API 根地址，例如 `https://api.github.com` 或 `https://github.example.com/api/v3` |
+| `githubToken` | `GITHUB_TOKEN` / `GH_TOKEN` | GitHub Token；也支持 `gh auth token` 读取 `gh` 已登录的凭据 |
+| `githubTokenEnv` | — | 存放 GitHub Token 的环境变量名 |
 | `defaultBranch` | — | 当无法读取 `refs/remotes/<remote>/HEAD` 时的默认分支 |
 
-Token 解析顺序：插件 config → `tokenEnv` → `GITLAB_TOKEN` → `GITLAB_PRIVATE_TOKEN` →
-`GLAB_TOKEN` → `glab-cli/config.yml`。没有 Token 时会尝试调用 `glab api`（需要 glab 已登录），
-两者都没有时面板仍可显示本地 git 数据，并在顶部提示缺少 GitLab 凭据。
+GitLab Token 解析顺序：插件 config → `tokenEnv` → `GITLAB_TOKEN` → `GITLAB_PRIVATE_TOKEN` →
+`GLAB_TOKEN` → `glab-cli/config.yml`。没有 Token 时会尝试调用 `glab api`（需要 glab 已登录）。
+
+GitHub Token 解析顺序：插件 config → `tokenEnv` → `GITHUB_TOKEN` → `GH_TOKEN` → `gh auth token`。
+公开 GitHub 仓库可以匿名只读；评论、评审、合并、重跑等写操作需要 Token。匿名请求受共享 IP 的
+GitHub API 速率限制，遇到限流时请配置 Token。
+
+自动识别的优先级是当前检出的 remote（`origin` 优先）：`github.com` 或配置的 `githubHost` 走 GitHub
+provider，其他 remote 走 GitLab provider。两个 provider 的请求、缓存和 Token 相互独立，不会把 GitHub
+请求发到 GitLab API（或反过来）。
 
 ```yaml
 # cordis.patch.yml 示例
@@ -94,13 +107,23 @@ Token 解析顺序：插件 config → `tokenEnv` → `GITLAB_TOKEN` → `GITLAB
     defaultBranch: main
 ```
 
+```yaml
+# GitHub Enterprise 示例
+- id: gitlab-multi-repo
+  name: dsh-gitlab-multi-repo
+  config:
+    githubHost: github.example.com
+    githubApiBase: https://github.example.com/api/v3
+    githubTokenEnv: GITHUB_TOKEN
+```
+
 ---
 
 ## 使用
 
 打开方式：
 
-- 右侧边栏 `+` → 指南页中的 **GitLab 多仓库**；
+- 右侧边栏 `+` → 指南页中的 **GitHub / GitLab 多仓库**；
 - 会话标题栏的分支 chip（这是本插件自己的标签入口）；
 - 命令面板的 `gitlab-multi-repo`，或输入框的 `/gitlab-multi-repo` 斜杠命令；
 - 原版插件的快捷键 `⌘⇧G`/`Ctrl+Shift+G` 保持归原版使用，本插件不覆盖它。
@@ -116,7 +139,9 @@ Token 解析顺序：插件 config → `tokenEnv` → `GITLAB_TOKEN` → `GITLAB
 仅切换面板目标，不改变会话目录或切换整个会话的工作区。切换会话或改变会话目录后回到该仓库本身。
 当会话目录不是 Git 仓库时，同一选择器会列出该目录下直接包含 `.git` 的子文件夹；选择其中一个后即可查看该仓库的变更、历史和分支，并可随时切回其他子文件夹中的仓库。
 
-GitHub 或其他非 GitLab 远程仓库仍可使用本地 Git 功能（变更、历史、分支、提交、拉取、推送）；GitLab 专属的合并请求、议题、流水线、收件箱和 Agent 工具需要 GitLab 远程仓库及 GitLab 凭据。面板会自动识别 GitHub 远程并隐藏这些 GitLab 条目，不会把 GitHub 当成 GitLab API 请求。
+对于 GitHub 仓库，面板自动切换为 GitHub 术语与端点：PR（`#N`）、Issues、Actions 工作流运行（列表、作业、日志、重跑、取消）、PR 详情、文件 diff、评审线程、评论、评审、标签/负责人、合并、收件箱（GitHub Notifications）以及对应的 Agent 只读/写操作。GitHub 远端不可用或未配置凭据时仍可使用本地 Git 功能（变更、历史、分支、提交、拉取、推送）。
+
+GitHub 与 GitLab 的模型并不完全一一对应：GitHub 的审批、必须检查、分支保护与合并队列由 GitHub 自身策略决定；GitHub 不能单独取消一个 Actions 作业，只能取消整个工作流运行；切换 PR 草稿状态、解析/取消解析评审线程需要 Token（GitHub GraphQL API）；跨仓库的 GitHub Notifications 只展示当前仓库的条目。没有 GitHub 等价能力或权限时，面板显示 GitHub 返回的错误或隐藏对应按钮。
 
 ### 分支栏
 
@@ -272,7 +297,7 @@ React 与 `react-dom/client` 来自 DSH 模块表（external），`@tanstack/rea
 
 ```
 src/shared/   类型、Git 解析、diff、引用、图布局、清理候选、搜索语法
-src/host/     宿主插件：git 进程、GitLab REST、SSE/HTTP 路由、存储、Agent 队列与工具
+src/host/     宿主插件：git 进程、GitHub/GitLab provider、路由分发、SSE/HTTP 路由、存储、Agent 队列与工具
 src/client/   浏览器插件：侧栏标签、面板、搜索、详情、CI、收件箱、活动、评审、样式
 scripts/      构建与 GitLab mock
 tests/        共享逻辑单测
@@ -305,10 +330,20 @@ duplicate 会以评论链接到保留的议题；approvals 用批准/取消批�
 
 ## 已知限制
 
-- 同一时间面板面向一个项目的检出；收件箱中同一 GitLab 主机的其他项目可以打开，
-  跨主机项目需在对应主机配置后再打开。
+- 同一时间面板面向一个项目的检出；同一 GitHub 主机或 GitLab 主机的其他项目可从收件箱打开，
+  跨主机项目需切到对应仓库或完成对应 provider 配置后再打开。
 - GitLab 的 issue/MR 编号独立，Agent 工具需要时可传 `kind`；未传时先查 MR 再查 issue。
-- 不包含 GitHub 专属能力（workflow rerun failed only、GraphQL review threads 等）。
+- GitHub 的 PR/Issue 共用编号空间，`kind` 未传时先查 PR 再查 Issue。GitHub 的 `cancelRun`
+  取消整个工作流运行；单个 job 只能重跑，不能单独取消。GitHub Actions 日志接口返回 ZIP，
+  插件在宿主机解压后显示。
+- GitHub 草稿状态切换、评审线程的已解决状态与解析操作使用 GraphQL，需要 Token；没有 Token 时
+  公开仓库仍可浏览 PR、评论、diff 和 Actions，但相关写入会提示登录。
+- GitHub Enterprise 需要设置 `githubHost`（以及必要时的 `githubApiBase`）；`github.com` 和常规
+  GitLab 自建实例按 remote 主机自动识别。强制 `provider` 会覆盖自动判断。
+- 客户端界面文案/引用符号以当前活动面板所选仓库的 provider 为准；同时保留多个不同平台的主面板/详情标签时，
+  文案可能跟随最近切换的仓库。API 请求仍按各自仓库的 remote provider 路由，不会把 GitHub 请求发到 GitLab。
+- 收件箱（GitHub Notifications / GitLab Todos）当前以最近一次记住的仓库为准；同时在多个会话中操作不同平台时，
+  建议先切到目标仓库再标记已读，避免把通知标记操作发到另一平台。
 - 会话头 chip 与输入框 pill 依赖 DSH 的会话已进入对话界面（空白会话的 Hero 页不渲染这些 slot）。
 
 ## 致谢

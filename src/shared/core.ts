@@ -184,10 +184,17 @@ export function parseWorktrees(output: string): Map<string, string> {
 }
 
 /**
- * Reads a GitLab project from any git remote URL: https(s), ssh:// with a port, scp-like git@host:group/project,
- * and git+ssh. GitLab.com and self-hosted hosts are both accepted.
+ * Reads a GitHub or GitLab project from any git remote URL: https(s), ssh:// with a port, scp-like
+ * git@host:group/project, and git+ssh. Public github.com is detected automatically; other hosts are treated
+ * as GitLab unless the provider (or an Enterprise GitHub host) is configured explicitly.
  */
-export function parseRemote(name: string, url: string, override?: { host?: string; project?: string; apiBase?: string }): Remote | undefined {
+export function parseRemote(name: string, url: string, override?: {
+  host?: string
+  project?: string
+  apiBase?: string
+  provider?: "gitlab" | "github"
+  githubHost?: string
+}): Remote | undefined {
   const trimmed = url.trim()
   let host = ""
   let path = ""
@@ -207,16 +214,32 @@ export function parseRemote(name: string, url: string, override?: { host?: strin
   path = path.replace(/\.git$/i, "")
   if (override?.project) path = override.project
   if (override?.host) host = override.host
-  // GitHub is a Git host, not a GitLab API. Treat it as local-only so the UI
-  // never sends GitLab requests (for example, /api/v4/user) to GitHub.
-  if (/(^|\.)github\.com$/i.test(host)) return undefined
   if (!path.includes("/") || !host) return undefined
   const parts = path.split("/")
   const repo = parts.pop() ?? ""
   const owner = parts.join("/")
+  const publicGitHub = /(^|\.)github\.com$/i.test(host)
+  const enterpriseGitHub = !!override?.githubHost && host.toLowerCase() === override.githubHost.toLowerCase()
+  const github = override?.provider ? override.provider === "github" : publicGitHub || enterpriseGitHub
+  if (github) {
+    // GitHub repositories are always owner/repo; unlike GitLab there are no nested groups.
+    if (parts.length !== 1) return undefined
+    return {
+      name,
+      provider: "github",
+      host,
+      path,
+      owner,
+      repo,
+      web: `${scheme}://${host}/${path}`,
+      apiBase: override?.apiBase?.replace(/\/$/, "") ?? (publicGitHub ? "https://api.github.com" : `https://${host}/api/v3`),
+      scheme,
+    }
+  }
   const apiBase = override?.apiBase?.replace(/\/$/, "") ?? `${scheme}://${host}`
   return {
     name,
+    provider: "gitlab",
     host,
     path,
     owner,
@@ -444,6 +467,8 @@ export function mergeability(status: string | null | undefined): { tone: "succes
     case "blocked_status":
     case "external_status_check":
       return { tone: "warn", label: "Blocked" }
+    case "out_of_date":
+      return { tone: "warn", label: "Branch is behind" }
     case "checking":
     case "unchecked":
       return { tone: undefined, label: "Checking mergeability" }

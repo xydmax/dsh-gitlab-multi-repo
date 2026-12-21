@@ -17,6 +17,37 @@ function detect(): Lang {
 
 let current: Lang = detect()
 
+export type Forge = "gitlab" | "github"
+let currentForge: Forge = "gitlab"
+const forgeListeners = new Set<() => void>()
+
+export function setForge(next: Forge | string | undefined) {
+  const normalized: Forge = next === "github" ? "github" : "gitlab"
+  if (normalized === currentForge) return
+  currentForge = normalized
+  forgeListeners.forEach((listener) => listener())
+}
+
+export function getForge(): Forge {
+  return currentForge
+}
+
+/** GitLab uses `!N` for merge requests; GitHub uses `#N` for both pull requests and issues. */
+export function itemSigil(kind: string | null | undefined): "#" | "!" {
+  return kind === "mr" && currentForge !== "github" ? "!" : "#"
+}
+
+export function useForge(): Forge {
+  return useSyncExternalStore(
+    (listener) => {
+      forgeListeners.add(listener)
+      return () => forgeListeners.delete(listener)
+    },
+    () => currentForge,
+    () => currentForge,
+  )
+}
+
 export function language() {
   return current
 }
@@ -576,10 +607,47 @@ const ZH: Record<string, string> = {
   "Queued {count} assign actions": "已排队 {count} 个分配操作",
   "Assign (comma-separated usernames)": "分配（用户名以逗号分隔）",
   "Unassign (comma-separated usernames)": "取消分配（用户名以逗号分隔）",
+  "No GitHub or GitLab remote found for this repository. Add one, or set GITLAB_PROJECT.": "该仓库未找到 GitHub 或 GitLab 远程地址。请添加远程地址，或配置 GITLAB_PROJECT。",
+  "No hosted remote: local Git features work, but pull requests, issues, and pipelines need a GitHub or GitLab remote.": "当前仓库没有受支持的托管平台远程：本地 Git 功能仍可使用，拉取请求、议题和流水线需要 GitHub 或 GitLab 远程仓库。",
+  "GitHub data is available through GITHUB_TOKEN, GH_TOKEN, or gh auth login.": "GitHub 数据可通过 GITHUB_TOKEN、GH_TOKEN 或 gh auth login 获取。",
+  "The panel needs git on the host. GitHub data uses GITHUB_TOKEN (or GH_TOKEN) or gh auth login.": "面板需要宿主机上有 git。GitHub 数据使用 GITHUB_TOKEN（或 GH_TOKEN）或 gh auth login。",
+  "GitHub App or Actions logs may need additional token permissions.": "某些 GitHub 操作或日志可能需要额外的令牌权限。",
+  "The host needs git. For GitHub data, set GITHUB_TOKEN or GH_TOKEN (or run gh auth login on the host).": "宿主机需要 git。GitHub 数据请设置 GITHUB_TOKEN 或 GH_TOKEN（或在宿主机运行 gh auth login）。",
+  "No workflow runs": "没有 Actions 运行记录",
+  "No workflow runs for this pull request.": "该拉取请求没有 Actions 运行记录。",
+  "Branch is behind": "分支落后于目标分支",
+  "GitHub / GitLab Multi-Repo": "GitHub / GitLab 多仓库",
+  "Git, pull requests, issues and Actions": "Git、拉取请求、议题与 Actions",
+  "Open GitHub / GitLab Multi-Repo panel": "打开 GitHub / GitLab 多仓库面板",
+  "GitHub / GitLab with repository and submodule selection": "支持仓库与子模块切换的 GitHub / GitLab 面板",
+}
+
+/**
+ * GitLab terminology becomes GitHub terminology when the selected repository is hosted on GitHub. The translation
+ * table stays keyed by the original English text; only the rendered result is adapted.
+ */
+function forgeText(value: string): string {
+  if (currentForge !== "github") return value
+  return value
+    .replace(/GitHub \/ GitLab/g, "@@BOTH@@")
+    .replace(/GitLab/g, "GitHub")
+    .replace(/\bMerge requests\b/g, "Pull requests")
+    .replace(/\bMerge request\b/g, "Pull request")
+    .replace(/\bmerge requests\b/g, "pull requests")
+    .replace(/\bmerge request\b/g, "pull request")
+    .replace(/\bMRs\b/g, "PRs")
+    .replace(/\bMR\b/g, "PR")
+    .replace(/\bPipelines\b/g, "Actions")
+    .replace(/\bPipeline\b/g, "Workflow")
+    .replace(/\bpipelines\b/g, "Actions")
+    .replace(/\bpipeline\b/g, "workflow")
+    .replace(/合并请求/g, "拉取请求")
+    .replace(/流水线/g, "Actions")
+    .replace(/@@BOTH@@/g, "GitHub / GitLab")
 }
 
 export function t(text: string, params?: Record<string, unknown>) {
-  const value = current === "zh" ? ZH[text] ?? text : text
+  const value = forgeText(current === "zh" ? ZH[text] ?? text : text)
   if (!params) return value
   return value.replace(/\{(\w+)\}/g, (_, key: string) => String(params[key] ?? ""))
 }

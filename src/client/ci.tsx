@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import type { Job, Run } from "../shared/types"
 import { errorText, queryClient, rpc, toast, useJobLog, useRuns, useRun } from "./api"
 import { errorToast, openExternal } from "./actions"
-import { t, formatDate } from "./i18n"
+import { setForge, t, formatDate } from "./i18n"
 import { nav } from "./nav"
 import { Age, Button, CheckDot, Empty, Icon, IconButton, Pill, Spinner } from "./ui"
 
@@ -44,6 +44,10 @@ export function RunsView(props: { repo: string; branch: string | null; cwd: stri
 
 export function RunPage(props: { repo: string; id: number; onClose?: () => void }) {
   const run = useRun(props.repo, props.id, true)
+  const provider = run.data?.run.provider
+  useEffect(() => {
+    if (provider) setForge(provider)
+  }, [provider])
   const [job, setJob] = useState<Job>()
   const [busy, setBusy] = useState<string>()
   const data = run.data

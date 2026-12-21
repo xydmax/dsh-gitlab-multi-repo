@@ -24,7 +24,9 @@ export interface FileChange {
 
 export interface Remote {
   name: string
-  /** Host of the GitLab instance, such as gitlab.com. */
+  /** Hosting platform inferred from the remote URL. */
+  provider: "gitlab" | "github"
+  /** Host of the GitLab instance, GitHub.com or a GitHub Enterprise host. */
   host: string
   /** Namespace path including subgroups, such as group/subgroup/project. */
   path: string
@@ -168,6 +170,8 @@ export interface Check {
 
 export interface Item {
   kind: "issue" | "mr"
+  /** Hosting platform that produced this item; used to keep terminology correct when the session cwd is a workspace. */
+  provider?: "gitlab" | "github"
   repo: string
   number: number
   title: string
@@ -257,6 +261,7 @@ export interface RemoteCommit {
 
 export interface Run {
   id: number
+  provider?: "gitlab" | "github"
   title: string
   workflow: string
   status: string

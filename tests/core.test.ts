@@ -100,6 +100,7 @@ test("sameRepositoryPath keeps POSIX paths case-sensitive", () => {
 test("parseRemote accepts GitLab https, scp-like ssh, subgroups and self-hosted ports", () => {
   assert.deepEqual(parseRemote("origin", "https://gitlab.com/group/project.git"), {
     name: "origin",
+    provider: "gitlab",
     host: "gitlab.com",
     path: "group/project",
     owner: "group",
@@ -115,8 +116,30 @@ test("parseRemote accepts GitLab https, scp-like ssh, subgroups and self-hosted 
   const https = parseRemote("upstream", "https://user:token@gitlab.example.com:8443/group/app.git")
   assert.equal(https?.path, "group/app")
   assert.equal(https?.scheme, "https")
-  assert.equal(parseRemote("origin", "https://github.com/xydmax/dsh-gitlab-multi-repo.git"), undefined)
-  assert.equal(parseRemote("origin", "git@github.com:xydmax/dsh-gitlab-multi-repo.git"), undefined)
+})
+
+test("parseRemote auto-detects GitHub.com and supports configurable GitHub Enterprise hosts", () => {
+  assert.deepEqual(parseRemote("origin", "https://github.com/xydmax/dsh-gitlab-multi-repo.git"), {
+    name: "origin",
+    provider: "github",
+    host: "github.com",
+    path: "xydmax/dsh-gitlab-multi-repo",
+    owner: "xydmax",
+    repo: "dsh-gitlab-multi-repo",
+    web: "https://github.com/xydmax/dsh-gitlab-multi-repo",
+    apiBase: "https://api.github.com",
+    scheme: "https",
+  })
+  const ssh = parseRemote("origin", "git@github.com:xydmax/dsh-gitlab-multi-repo.git")
+  assert.equal(ssh?.provider, "github")
+  assert.equal(ssh?.apiBase, "https://api.github.com")
+  const enterprise = parseRemote("origin", "https://github.example.com/team/app.git", { githubHost: "github.example.com" })
+  assert.equal(enterprise?.provider, "github")
+  assert.equal(enterprise?.apiBase, "https://github.example.com/api/v3")
+  assert.equal(enterprise?.web, "https://github.example.com/team/app")
+  assert.equal(parseRemote("origin", "https://github.com/xydmax/dsh-gitlab-multi-repo.git", { provider: "gitlab" })?.provider, "gitlab")
+  // GitHub has no nested namespaces, so three path segments cannot be a GitHub repository.
+  assert.equal(parseRemote("origin", "https://github.com/group/sub/project.git"), undefined)
 })
 
 test("parsePatch numbers lines and finds hunks", () => {

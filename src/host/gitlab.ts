@@ -557,6 +557,7 @@ export function createGitLab(deps: GitLabDeps) {
       const reason = state === "CLOSED" && !isMr ? deps.reasonOf(remote.path, number) : undefined
       return {
         kind: isMr ? "mr" : "issue",
+        provider: "gitlab",
         repo: remote.path,
         number,
         title: raw.title ?? "",
@@ -1061,7 +1062,7 @@ export function createGitLab(deps: GitLabDeps) {
     const cached = remoteCache.get(repo)
     if (cached) return cached
     const configured = deps.config.project && deps.config.project === repo
-      ? { name: "origin", host: deps.config.host ?? new URL(apiBaseGuess(deps.config)).host, path: repo, owner: repo.split("/").slice(0, -1).join("/"), repo: repo.split("/").pop() ?? "", web: `${apiBaseGuess(deps.config)}/${repo}`, apiBase: apiBaseGuess(deps.config), scheme: "https" }
+      ? { name: "origin", provider: "gitlab" as const, host: deps.config.host ?? new URL(apiBaseGuess(deps.config)).host, path: repo, owner: repo.split("/").slice(0, -1).join("/"), repo: repo.split("/").pop() ?? "", web: `${apiBaseGuess(deps.config)}/${repo}`, apiBase: apiBaseGuess(deps.config), scheme: "https" }
       : undefined
     if (configured) return configured
     const current = currentRemoteCache.value
@@ -1151,6 +1152,7 @@ export interface ItemInfo {
 function toRun(remote: Remote, raw: Json): Run {
   return {
     id: Number(raw.id),
+    provider: "gitlab",
     title: raw.name ?? raw.ref ?? `Pipeline ${raw.id}`,
     workflow: raw.name ?? "Pipeline",
     status: String(raw.status ?? "unknown"),

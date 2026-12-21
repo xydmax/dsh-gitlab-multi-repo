@@ -7,7 +7,7 @@ import type { Branch, Commit, FileChange, ItemKind, MergeRequest, Overview } fro
 import { api, errorText, getPrefs, keys, openSessionAt, queryClient, rpc, toast, updatePrefs, useAgent, useBranches, useCommit, useDiff, useInbox, useItem, useLog, useMrs, useOverview, usePrefs, useRepositories } from "./api"
 import { CleanupDialog, CreateIssueDialog, CreateMrDialog, MergeDialog, NewBranchDialog, PromptDialog, SavedRepliesDialog, finishBranch, finishWorktree, openExternal, errorToast } from "./actions"
 import { DiffView } from "./diff"
-import { t } from "./i18n"
+import { itemSigil, setForge, t, useForge } from "./i18n"
 import { nav, type MainPage, type MainParams } from "./nav"
 import { setCurrentRepo } from "./mentions"
 import { SearchView } from "./search"
@@ -23,6 +23,7 @@ export function MainPanel(props: { sessionId: string; cwd: string; params?: Main
 }
 
 function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams }) {
+  useForge()
   const [prefs] = usePrefs()
   const key = JSON.stringify([props.sessionId, props.cwd])
   const [choice, setChoice] = useState<{ key: string; cwd?: string }>()
@@ -78,6 +79,10 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
   useEffect(() => {
     setCurrentRepo(overviewData?.remote?.path)
   }, [overviewData?.remote?.path])
+
+  useEffect(() => {
+    setForge(overviewData?.remote?.provider)
+  }, [overviewData?.remote?.provider])
 
   const agent = useAgent(props.sessionId)
   const inbox = useInbox(true)
@@ -227,7 +232,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
       {!current.remote ? (
         <div className="glp-alert" data-tone="info" style={{ margin: "6px 8px 0", flex: "none" }}>
           <Icon name="warning" size={13} />
-          <span style={{ flex: 1 }}>{t("No GitLab remote: local Git features work, but GitLab merge requests, issues, and pipelines are unavailable.")}</span>
+          <span style={{ flex: 1 }}>{t("No hosted remote: local Git features work, but pull requests, issues, and pipelines need a GitHub or GitLab remote.")}</span>
         </div>
       ) : null}
 
@@ -329,6 +334,7 @@ function Shell(props: { children: React.ReactNode }) {
 export function SettingsDialog(props: { open: boolean; overview: Overview; onClose: () => void }) {
   const [prefs, setPrefs] = usePrefs()
   const [lang, setLang] = useState(getPrefs() ? localStorage.getItem("dsh-gitlab-multi-repo.lang") ?? "auto" : "auto")
+  const github = props.overview.remote?.provider === "github"
   const importLang = async (value: string) => {
     setLang(value)
     const i18n = await import("./i18n")
@@ -347,9 +353,11 @@ export function SettingsDialog(props: { open: boolean; overview: Overview; onClo
     >
       <div className="glp-settings-card" style={{ margin: 0 }}>
         <div className="glp-row"><strong style={{ flex: 1 }}>{t("Token & requirements")}</strong><Pill tone={props.overview.gitlab ? "danger" : "success"}>{props.overview.gitlab ? t("Missing") : t("Connected")}</Pill></div>
-        <div className="glp-dim glp-wrap">{props.overview.gitlab ?? t("GitLab data is available through GITLAB_TOKEN or glab auth login.")}</div>
+        <div className="glp-dim glp-wrap">{props.overview.gitlab ?? (github ? t("GitHub data is available through GITHUB_TOKEN, GH_TOKEN, or gh auth login.") : t("GitLab data is available through GITLAB_TOKEN or glab auth login."))}</div>
         <div className="glp-faint" style={{ fontSize: 11 }}>
-          {t("The panel needs git on the host. GitLab data needs GITLAB_TOKEN or glab auth login.")} <code>GITLAB_TOKEN</code>, <code>GITLAB_HOST</code>, <code>GITLAB_PROJECT</code>.
+          {github
+            ? <>{t("The panel needs git on the host. GitHub data uses GITHUB_TOKEN (or GH_TOKEN) or gh auth login.")} <code>GITHUB_TOKEN</code>, <code>GH_TOKEN</code>. {t("GitHub App or Actions logs may need additional token permissions.")}</>
+            : <>{t("The panel needs git on the host. GitLab data needs GITLAB_TOKEN or glab auth login.")} <code>GITLAB_TOKEN</code>, <code>GITLAB_HOST</code>, <code>GITLAB_PROJECT</code>.</>}
         </div>
       </div>
       <div className="glp-settings-card" style={{ margin: 0 }}>
@@ -485,7 +493,7 @@ function BranchBar(props: {
             <>
               <StateIcon kind="mr" state={mr.state} draft={mr.draft} />
               <button type="button" style={{ border: 0, background: "transparent", padding: 0, cursor: "pointer", color: "inherit", flex: 1, minWidth: 0, textAlign: "left" }} className="glp-ellipsis" onClick={() => props.onOpenItem("mr", mr.number)}>
-                <span className="glp-faint">!{mr.number}</span> {mr.title}
+                  <span className="glp-faint">{itemSigil("mr")}{mr.number}</span> {mr.title}
               </button>
               <CheckDot state={mr.checks} />
               {mr.review ? <Pill tone={mr.review === "APPROVED" ? "success" : "accent"}>{mr.review === "APPROVED" ? t("Approved") : t("Review required")}</Pill> : null}
@@ -977,7 +985,7 @@ function BranchPicker(props: {
           {branch.name}
           {branch.worktree ? <span className="glp-faint" style={{ fontFamily: "inherit", fontSize: 10 }}> · {branch.worktree}</span> : null}
         </span>
-        {mr ? <button type="button" className="glp-chip" style={{ border: 0, cursor: "pointer" }} onClick={(event) => { event.stopPropagation(); nav.openItem({ repo: props.overview.remote?.path ?? "", kind: "mr", number: mr.number }) }}>!{mr.number}</button> : null}
+              {mr ? <button type="button" className="glp-chip" style={{ border: 0, cursor: "pointer" }} onClick={(event) => { event.stopPropagation(); nav.openItem({ repo: props.overview.remote?.path ?? "", kind: "mr", number: mr.number }) }}>{itemSigil("mr")}{mr.number}</button> : null}
         {branch.ahead > 0 ? <span className="glp-faint" style={{ fontSize: 10 }}>↑{branch.ahead}</span> : null}
         {branch.behind > 0 ? <span className="glp-faint" style={{ fontSize: 10 }}>↓{branch.behind}</span> : null}
         {branch.gone ? <Pill tone="warn">{t("gone")}</Pill> : null}

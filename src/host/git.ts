@@ -17,6 +17,12 @@ export interface GitDeps {
   host?: string
   project?: string
   apiBase?: string
+  /** "auto" (the default) chooses by the remote host; an explicit value overrides detection. */
+  provider?: "auto" | "gitlab" | "github"
+  /** Self-hosted GitHub Enterprise hostname (public github.com is always auto-detected). */
+  githubHost?: string
+  /** GitHub API base, e.g. a GitHub Enterprise or test endpoint. */
+  githubApiBase?: string
   defaultBranch?: string
 }
 
@@ -52,14 +58,24 @@ export function createGit(deps: GitDeps) {
     const names = (await probe(cwd, ["remote"])).split("\n").filter(Boolean)
     const ordered = [...names.filter((name) => name === "origin"), ...names.filter((name) => name !== "origin")]
     for (const name of ordered) {
-      const parsed = parseRemote(name, await probe(cwd, ["remote", "get-url", name]), {
+      const url = await probe(cwd, ["remote", "get-url", name])
+      const forced = deps.provider === "github" || deps.provider === "gitlab" ? deps.provider : undefined
+      const detected = parseRemote(name, url, {
+        ...(forced ? { provider: forced } : {}),
+        ...(deps.githubHost ? { githubHost: deps.githubHost } : {}),
+      })
+      if (detected?.provider === "github") {
+        return deps.githubApiBase ? { ...detected, apiBase: deps.githubApiBase.replace(/\/$/, "") } : detected
+      }
+      const parsed = parseRemote(name, url, {
+        ...(forced ? { provider: forced } : {}),
         ...(deps.host ? { host: deps.host } : {}),
         ...(deps.project ? { project: deps.project } : {}),
         ...(deps.apiBase ? { apiBase: deps.apiBase } : {}),
       })
       if (parsed) return parsed
     }
-    if (deps.apiBase || deps.project) {
+    if ((deps.apiBase || deps.project) && deps.provider !== "github") {
       return parseRemote("configured", `https://configured/${deps.project ?? "unknown/project"}.git`, {
         ...(deps.host ? { host: deps.host } : {}),
         ...(deps.project ? { project: deps.project } : {}),
@@ -465,12 +481,14 @@ export function createGit(deps: GitDeps) {
       return mutate(found.mainRoot, () => git(found.mainRoot, ["worktree", "remove", ...(force ? ["--force"] : []), arg(path)]), true)
     },
 
-    checkoutMrs: ({ cwd, mr }: { cwd: string; mr: MergeRequestForCheckout }) =>
+    checkoutMrs: ({ cwd, mr, provider }: { cwd: string; mr: MergeRequestForCheckout; provider?: "gitlab" | "github" }) =>
       mutate(cwd, async () => {
         const remoteName = (await remote(cwd))?.name ?? "origin"
+        const ref = provider === "github" ? `pull/${mr.number}/head` : `merge-requests/${mr.number}/head`
+        const local = provider === "github" ? `pr-${mr.number}` : `mr-${mr.number}`
         try {
-          await git(cwd, ["fetch", remoteName, `merge-requests/${mr.number}/head:refs/heads/mr-${mr.number}`])
-          return await git(cwd, ["switch", `mr-${mr.number}`])
+          await git(cwd, ["fetch", remoteName, `${ref}:refs/heads/${local}`])
+          return await git(cwd, ["switch", local])
         } catch {
           await git(cwd, ["fetch", remoteName, `${mr.head}:refs/remotes/${remoteName}/${mr.head}`])
           return git(cwd, ["switch", "-c", arg(mr.head), "--track", `${remoteName}/${mr.head}`])

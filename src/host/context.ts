@@ -6,11 +6,12 @@ const LINE = 500
 
 /** An issue or merge request as Markdown for the agent's view tool; the newest comments are kept when space runs out. */
 export function itemContextText(item: Item, keep = 10) {
+  const github = item.provider === "github"
   const kind = item.kind === "mr" ? "merge request" : "issue"
   const pr = item.pr
   const comments = keep === 0 ? [] : item.comments.slice(-keep)
   const head = [
-    `# ${item.kind === "mr" ? "Merge request" : "Issue"} ${item.repo}${item.kind === "mr" ? "!" : "#"}${item.number}: ${item.title}`,
+    `# ${item.kind === "mr" ? (github ? "Pull request" : "Merge request") : "Issue"} ${item.repo}${item.kind === "mr" && !github ? "!" : "#"}${item.number}: ${item.title}`,
     "",
     `- State: ${item.draft && item.state === "OPEN" ? "draft" : item.state.toLowerCase()}`,
     `- Author: @${item.author}`,
@@ -23,7 +24,7 @@ export function itemContextText(item: Item, keep = 10) {
           `- Branch: ${pr.head} → ${pr.base}${pr.cross ? " (from a fork)" : ""}`,
           `- Size: ${pr.files} changed files`,
           ...(pr.review ? [`- Review: ${pr.review.toLowerCase().replace(/_/g, " ")}`] : []),
-          ...(pr.checks.length > 0 ? [`- Pipeline: ${checks(pr.checks)}`] : []),
+          ...(pr.checks.length > 0 ? [`- ${github ? "Checks" : "Pipeline"}: ${checks(pr.checks)}`] : []),
         ]
       : []),
   ]

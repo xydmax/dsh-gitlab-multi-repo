@@ -2,13 +2,15 @@ import type { IncomingMessage, ServerResponse } from "node:http"
 import { createAgent } from "./agent"
 import { createGit } from "./git"
 import { createGitLab } from "./gitlab"
+import { createGitHub } from "./github"
+import { createForge } from "./forge"
 import { createStore } from "./store"
 import type { ApiResponse, Overview } from "../shared/types"
 
 type Ctx = any
 
 export const name = "gitlab-multi-repo"
-export const inject = ["webServer", "tools"]
+export const inject = ["webServer", "tools", "workingDirectory"]
 
 export interface Config {
   /** GitLab host, such as gitlab.com or gitlab.example.com. Read from the remote when omitted. */
@@ -21,6 +23,16 @@ export interface Config {
   token?: string
   /** Environment variable that holds the token. Defaults to GITLAB_TOKEN. */
   tokenEnv?: string
+  /** Hosting platform. "auto" (the default) uses the remote host; set it to force one provider. */
+  provider?: "auto" | "gitlab" | "github"
+  /** Self-hosted GitHub Enterprise hostname. Public github.com is detected automatically. */
+  githubHost?: string
+  /** GitHub API base, e.g. https://api.github.com or https://github.example.com/api/v3. */
+  githubApiBase?: string
+  /** GitHub token. Prefer GITHUB_TOKEN/GH_TOKEN or `gh auth login` over a config file. */
+  githubToken?: string
+  /** Environment variable that holds the GitHub token. */
+  githubTokenEnv?: string
   /** The remote's default branch, when it cannot be read from refs/remotes/<remote>/HEAD. */
   defaultBranch?: string
 }
@@ -54,6 +66,9 @@ export function apply(ctx: Ctx, config: Config = {}) {
     host: config.host || process.env.GITLAB_HOST,
     project: config.project || process.env.GITLAB_PROJECT,
     apiBase: config.apiBase || process.env.GITLAB_API_BASE || process.env.GITLAB_URL,
+    provider: config.provider,
+    githubHost: config.githubHost || process.env.GITHUB_HOST,
+    githubApiBase: config.githubApiBase || process.env.GITHUB_API_URL,
     defaultBranch: config.defaultBranch,
   })
 
@@ -82,18 +97,37 @@ export function apply(ctx: Ctx, config: Config = {}) {
     inboxChanged: () => broadcast({ type: "inbox" }),
   })
 
-  const agent = createAgent({ ctx, store, git, gitlab, log, emit: broadcast })
+  const github = createGitHub({
+    log,
+    config: {
+      token: config.githubToken,
+      tokenEnv: config.githubTokenEnv,
+    },
+    reasonOf: (repo, number) => reasonCache.get(`${repo}#${number}`),
+    setReason: (repo, number, reason) => {
+      const key = `${repo}#${number}`
+      if (reason) reasonCache.set(key, reason)
+      else reasonCache.delete(key)
+      void store.setReason(repo, number, reason)
+    },
+    itemChanged: (repo, number) => broadcast({ type: "item", repo, number }),
+    runChanged: (repo, id) => broadcast({ type: "run", repo, id }),
+    inboxChanged: () => broadcast({ type: "inbox" }),
+  })
+
+  const forge = createForge(gitlab, github)
+  const agent = createAgent({ ctx, store, git, gitlab: forge, log, emit: broadcast })
 
   const overview = async (params: { cwd: string }): Promise<Overview | null> => {
     const result = await git.overview(params)
     if (!result) return null
     if (!result.remote) {
-      result.gitlab = "No GitLab remote found for this repository. Add one, or set GITLAB_PROJECT."
+      result.gitlab = "No GitHub or GitLab remote found for this repository. Add one, or set GITLAB_PROJECT."
       return result
     }
-    gitlab.rememberRemote(result.remote)
+    forge.rememberRemote(result.remote)
     try {
-      await gitlab.viewer(result.remote)
+      await forge.viewer(result.remote)
       result.gitlab = null
     } catch (error) {
       result.gitlab = error instanceof Error ? error.message : String(error)
@@ -103,7 +137,7 @@ export function apply(ctx: Ctx, config: Config = {}) {
 
   const withRemote = async (cwd: string) => {
     const remote = await git.remote(cwd)
-    if (remote) gitlab.rememberRemote(remote)
+    if (remote) forge.rememberRemote(remote)
     return remote
   }
 
@@ -115,43 +149,43 @@ export function apply(ctx: Ctx, config: Config = {}) {
       if (!await git.factsOf(cwd)) return { error: "This repository is not available. Reopen its parent repository and select another checkout.", items: [] }
       const remote = await withRemote(cwd)
       const branch = await git.currentBranch(cwd).catch(() => null)
-      return gitlab.mrs({ cwd, fresh, branch }, remote)
+      return forge.mrs({ cwd, fresh, branch }, remote)
     },
     branchMrs: async ({ cwd, names, fresh }) => {
       if (!await git.factsOf(cwd)) return { error: "This repository is not available. Reopen its parent repository and select another checkout.", items: [] }
       const remote = await withRemote(cwd)
-      return gitlab.branchMrs({ names }, remote)
+      return forge.branchMrs({ names }, remote)
     },
     createIssue: async ({ cwd, title, body }) => {
       const remote = await withRemote(cwd)
-      if (!remote) throw new Error("No GitLab remote found for this repository.")
-      return gitlab.createIssue({ remote, title, body })
+      if (!remote) throw new Error("No GitHub or GitLab remote found for this repository.")
+      return forge.createIssue({ remote, title, body })
     },
     createMr: async ({ cwd, title, body, base, draft }) => {
       const remote = await withRemote(cwd)
-      if (!remote) throw new Error("No GitLab remote found for this repository.")
+      if (!remote) throw new Error("No GitHub or GitLab remote found for this repository.")
       // Pushing writes to this checkout, so it takes the same per-repository queue as every other git mutation;
       // `mutate` also broadcasts the change the old manual emit did.
       return git.mutate(cwd, async () => {
         const source = await git.ensurePushed(cwd)
-        return gitlab.createMergeRequest({ repo: remote.path, source, title, body, base, draft, removeSource: false })
+        return forge.createMergeRequest({ repo: remote.path, source, title, body, base, draft, removeSource: false })
       }, true)
     },
     checkoutMr: async ({ cwd, repo, number }) => {
-      const item = await gitlab.item({ repo, number, kind: "mr" })
-      if (!item.pr) throw new Error(`${repo}!${number} is not a merge request.`)
-      const output = await git.checkoutMrs({ cwd, mr: { number, head: item.pr.head } })
+      const item = await forge.item({ repo, number, kind: "mr" })
+      if (!item.pr) throw new Error(`${repo}#${number} is not a pull/merge request.`)
+      const output = await git.checkoutMrs({ cwd, mr: { number, head: item.pr.head }, provider: forge.remoteOf(repo)?.provider })
       broadcast({ type: "changed", cwd, remote: true })
       return output
     },
     mergeMr: async ({ repo, number, squash, deleteBranch }) => {
-      const result = await gitlab.mergeMr({ repo, number, squash, deleteBranch })
+      const result = await forge.mergeMr({ repo, number, squash, deleteBranch })
       broadcast({ type: "item", repo, number, state: "MERGED" })
       return result
     },
     inbox: async ({ fresh }) => {
       try {
-        return await gitlab.inbox({ fresh })
+        return await forge.inbox({ fresh })
       } catch (error) {
         return { error: error instanceof Error ? error.message : String(error), notifications: [], reviews: [], assigned: [], authored: [] }
       }
@@ -172,7 +206,7 @@ export function apply(ctx: Ctx, config: Config = {}) {
     "reviews", "submitReview", "replyThread", "resolveThread", "lineComment", "createReview", "runs", "run", "jobLog",
     "rerun", "cancelRun", "retryJob", "cancelJob", "markRead",
   ] as const
-  for (const method of gitlabMethods) api[method] = (params) => (gitlab as any)[method](params)
+  for (const method of gitlabMethods) api[method] = (params) => (forge as any)[method](params)
 
   const allowed = new Set(Object.keys(api))
 

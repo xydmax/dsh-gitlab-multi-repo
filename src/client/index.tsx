@@ -6,7 +6,7 @@ import { errorText, queryClient, setPluginCtx, startEvents, stopEvents, toast, u
 import { ComposerPill, HeaderChip } from "./chip"
 import { RunPage } from "./ci"
 import { installMentions, setCurrentRepo } from "./mentions"
-import { t, useLanguage } from "./i18n"
+import { itemSigil, t, useForge, useLanguage } from "./i18n"
 import { nav, type CommitParams, type ItemParams, type MainParams, type PanelParams, type RunParams } from "./nav"
 import { forgetTab, paramsForTab, rememberTab } from "./tabs"
 import { CommitPage, MainPanel } from "./panel"
@@ -109,10 +109,10 @@ export function apply(ctx: Ctx) {
           id: MAIN_ID,
           kind: MAIN_KIND,
           keepMounted: true,
-          title: () => t("GitLab Multi-Repo"),
-          guide: [{ id: "open", order: 46, title: () => t("GitLab Multi-Repo"), description: () => t("Git, merge requests, issues and pipelines") }],
+          title: () => t("GitHub / GitLab Multi-Repo"),
+          guide: [{ id: "open", order: 46, title: () => t("GitHub / GitLab Multi-Repo"), description: () => t("Git, pull requests, issues and Actions") }],
         }),
-        ctx.sidebarRightTabs.register({ id: ITEM_ID, kind: ITEM_KIND, multiple: true, keepMounted: true, title: () => t("GitLab Multi-Repo") }),
+        ctx.sidebarRightTabs.register({ id: ITEM_ID, kind: ITEM_KIND, multiple: true, keepMounted: true, title: () => t("GitHub / GitLab Multi-Repo") }),
         ctx.sidebarRightTabs.register({ id: RUN_ID, kind: RUN_KIND, multiple: true, title: () => t("Pipelines") }),
         ctx.sidebarRightTabs.register({ id: COMMIT_ID, kind: COMMIT_KIND, multiple: true, title: () => t("History") }),
       ]
@@ -140,7 +140,7 @@ export function apply(ctx: Ctx) {
   )
   safe(ctx, "settings card", () =>
     ctx.slots.inject("settings.section", () =>
-      ctx.slots.register({ name: "settings.section", id: "gitlab-multi-repo", order: 80, label: () => t("GitLab Multi-Repo") }, SettingsCard),
+      ctx.slots.register({ name: "settings.section", id: "gitlab-multi-repo", order: 80, label: () => t("GitHub / GitLab Multi-Repo") }, SettingsCard),
     ),
   )
 
@@ -151,7 +151,7 @@ export function apply(ctx: Ctx) {
       () =>
         shortcuts.register({
           id: "gitlab-multi-repo.open",
-          label: () => t("Open GitLab Multi-Repo panel"),
+          label: () => t("Open GitHub / GitLab Multi-Repo panel"),
           aliases: ["gitlab-multi-repo", "gitlabp"],
           // The original plugin keeps the global Ctrl+Shift+G binding. This fork
           // is available through the command palette, slash command and guide.
@@ -171,8 +171,8 @@ export function apply(ctx: Ctx) {
       () =>
         commandUi.register({
           name: "gitlab-multi-repo",
-          label: () => t("Open GitLab Multi-Repo panel"),
-          description: () => t("GitLab with repository and submodule selection"),
+          label: () => t("Open GitHub / GitLab Multi-Repo panel"),
+          description: () => t("GitHub / GitLab with repository and submodule selection"),
           available: () => true,
           ui: { kind: "action", run: () => nav.openMain() },
         }),
@@ -260,6 +260,7 @@ function ItemBody(props: any) {
 }
 
 function RunBody(props: any) {
+  useForge()
   const info = props.useTabInfo?.()
   const params = tabParams<RunParams>(info)
   if (!params || params.page !== "run") return <Provider><Empty icon="pipeline">{t("No pipeline selected.")}<div><Button size="sm" onClick={() => { forgetTab(info?.tab?.id); info?.tab?.actions?.close?.() }}>{t("Close")}</Button></div></Empty></Provider>
@@ -277,7 +278,7 @@ function CommitBody(props: any) {
 function ItemTitle(props: any) {
   const info = props.useTabInfo?.()
   const params = tabParams<ItemParams>(info)
-  if (!params || params.page !== "item") return <span>GitLab</span>
+  if (!params || params.page !== "item") return <span>{t("GitLab")}</span>
   return (
     <Provider>
       <ItemTitleInner repo={params.repo} number={params.number} kind={params.kind} />
@@ -286,11 +287,12 @@ function ItemTitle(props: any) {
 }
 
 function ItemTitleInner(props: { repo: string; number: number; kind: ItemKind }) {
+  useForge()
   const item = useItem(props.repo, props.number, props.kind)
   return (
     <span className="glp-row" style={{ gap: 3 }}>
       <StateIcon kind={props.kind} state={item.data?.state ?? "OPEN"} draft={item.data?.draft} />
-      <span>{props.kind === "mr" ? "!" : "#"}{props.number}</span>
+      <span>{itemSigil(props.kind)}{props.number}</span>
     </span>
   )
 }
@@ -313,11 +315,13 @@ function MissingCwd() {
 
 function SettingsCard(_props: any) {
   const [open, setOpen] = useState(false)
+  const forge = useForge()
+  const github = forge === "github"
   return (
     <div data-glp="" style={{ border: "0.5px solid var(--dsw-alias-border-l2, rgba(0,0,0,0.11))", borderRadius: 10, padding: 12, display: "flex", flexDirection: "column", gap: 6 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <Icon name="gitlab" size={14} />
-        <strong style={{ flex: 1 }}>GitLab panel</strong>
+        <Icon name={github ? "github" : "gitlab"} size={14} />
+        <strong style={{ flex: 1 }}>{github ? "GitHub panel" : "GitLab panel"}</strong>
         <Button size="sm" variant="ghost" onClick={() => setOpen((value) => !value)}>{open ? t("Show less") : t("Show more")}</Button>
       </div>
       <div style={{ fontSize: 11.5, color: "var(--dsw-alias-label-secondary, #60646c)" }}>
@@ -325,7 +329,9 @@ function SettingsCard(_props: any) {
       </div>
       {open ? (
         <div style={{ fontSize: 11.5, color: "var(--dsw-alias-label-secondary, #60646c)", display: "flex", flexDirection: "column", gap: 4 }}>
-          <div>{t("The host needs git. For GitLab data, set GITLAB_TOKEN to a personal access token with api scope, or run glab auth login on the host.")}</div>
+          <div>{github
+            ? t("The host needs git. For GitHub data, set GITHUB_TOKEN or GH_TOKEN (or run gh auth login on the host).")
+            : t("The host needs git. For GitLab data, set GITLAB_TOKEN to a personal access token with api scope, or run glab auth login on the host.")}</div>
           <div>{t("Open it from the right sidebar’s + guide, the session header chip, or /gitlab-multi-repo.")}</div>
           <div><Button size="sm" onClick={() => nav.openMain()}>{t("Open GitLab panel")}</Button></div>
         </div>

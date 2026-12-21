@@ -3,7 +3,7 @@ import { issueBranchName, withClosing } from "../shared/core"
 import type { Branch, CloseReason, Item, ItemKind, Label, MergeRequest, Overview, RepoMeta } from "../shared/types"
 import type { SavedReply, SavedSearch, Prefs } from "./api"
 import { api, errorText, getPrefs, keys, openSessionAt, pluginCtx, queryClient, rpc, startAgentSession, toast, updatePrefs, useBranches, useMeta, usePrefs } from "./api"
-import { t } from "./i18n"
+import { getForge, itemSigil, t } from "./i18n"
 import { Button, Checkbox, Icon, InlineError, LabelChip, Markdown, Menu, Modal, Pill, Segmented, Spinner, TextArea, copyText, type MenuEntry } from "./ui"
 
 export function errorToast(error: unknown, title = "Error") {
@@ -172,7 +172,7 @@ export async function finishWorktree(cwd: string, overview: Overview, mr: MergeR
 }
 
 export function itemQuote(item: Item) {
-  const head = `${item.kind === "mr" ? "Merge request" : "Issue"} ${item.repo}${item.kind === "mr" ? "!" : "#"}${item.number}: ${item.title}`
+  const head = `${t(item.kind === "mr" ? "Merge request" : "Issue")} ${item.repo}${itemSigil(item.kind)}${item.number}: ${item.title}`
   return [`> ${head}`, `> ${item.url}`, "", item.body.slice(0, 3000)].join("\n")
 }
 
@@ -181,7 +181,7 @@ export async function askAboutItems(sessionID: string, cwd: string, label: strin
     label,
     "",
     // GitLab numbers issues and merge requests separately, so the agent needs the mark to tell them apart.
-    ...items.map((item) => `- ${item.kind === "mr" ? "!" : "#"}${item.number} (${item.state.toLowerCase()}) ${item.title} — ${item.url}`),
+  ...items.map((item) => `- ${itemSigil(item.kind)}${item.number} (${item.state.toLowerCase()}) ${item.title} — ${item.url}`),
     "",
     "Help me decide what to do with them.",
   ].join("\n")
@@ -201,7 +201,7 @@ export function itemWorkingPrompt(item: Item, base: string) {
 
 export function reviewPrompt(item: Item) {
   return [
-    `Review merge request ${item.repo}!${item.number} for me.`,
+  `Review ${getForge() === "github" ? "pull request" : "merge request"} ${item.repo}${itemSigil("mr")}${item.number} for me.`,
     "",
     `Start with gitlab_multi_repo_diff (repo "${item.repo}", number ${item.number}); pass path to read one file in full.`,
     "Then draft the review with gitlab_multi_repo_review: a concise summary, a verdict (COMMENT, APPROVE or REQUEST_CHANGES), and inline comments on precise lines of the diff. Only mention real problems; skip style nits unless they matter.",
@@ -543,7 +543,7 @@ export function CloseDialog(props: {
   return (
     <Modal
       open={props.open}
-      title={props.mode === "bulk" ? t("Close {count} items", { count: props.numbers.length }) : t("Close {item}", { item: `${props.kind === "mr" ? "!" : "#"}${props.numbers[0]}` })}
+    title={props.mode === "bulk" ? t("Close {count} items", { count: props.numbers.length }) : t("Close {item}", { item: `${itemSigil(props.kind)}${props.numbers[0]}` })}
       onClose={props.onClose}
       footer={
         <>
@@ -927,7 +927,7 @@ export function StartWorkDialog(props: { open: boolean; item: Item; cwd: string;
                 rememberIssueBranch(props.item.repo, name, props.item.number)
                 try {
                   await startAgentSession({ cwd: target, prompt })
-                  toast({ tone: "success", title: t("Session started"), description: `${props.item.repo}${props.item.kind === "mr" ? "!" : "#"}${props.item.number}` })
+    toast({ tone: "success", title: t("Session started"), description: `${props.item.repo}${itemSigil(props.item.kind)}${props.item.number}` })
                 } catch (reason) {
                   // The branch is there; only the session is missing, so keep the prompt for the user.
                   await navigator.clipboard?.writeText(prompt).catch(() => undefined)
@@ -951,7 +951,7 @@ export function StartWorkDialog(props: { open: boolean; item: Item; cwd: string;
     >
       <div className="glp-md">
         <p><strong>{props.item.title}</strong></p>
-        <p className="glp-faint">{props.item.repo}{props.item.kind === "mr" ? "!" : "#"}{props.item.number}</p>
+    <p className="glp-faint">{props.item.repo}{itemSigil(props.item.kind)}{props.item.number}</p>
       </div>
       {error ? <InlineError error={error} /> : null}
       <label className="glp-col" style={{ gap: 4 }}>
@@ -1150,7 +1150,7 @@ export function CleanupDialog(props: {
     candidate.reasons
       .map((reason) =>
         reason.kind === "merged-mr" || reason.kind === "closed-mr"
-          ? `${reason.kind === "merged-mr" ? t("MR merged") : t("MR closed")} !${reason.number}`
+    ? `${reason.kind === "merged-mr" ? t("MR merged") : t("MR closed")} ${itemSigil("mr")}${reason.number}`
           : reason.kind === "gone"
             ? t("upstream gone")
             : t("merged into {base}", { base: reason.base ?? "" }),

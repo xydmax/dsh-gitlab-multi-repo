@@ -2,7 +2,7 @@ import { useMemo, useState } from "react"
 import type { InboxEntry, ItemKind } from "../shared/types"
 import { errorText, queryClient, rpc, toast, useInbox } from "./api"
 import { errorToast } from "./actions"
-import { t } from "./i18n"
+import { itemSigil, t } from "./i18n"
 import { nav } from "./nav"
 import { Age, Button, Empty, Icon, IconButton, Pill, Spinner, StateIcon } from "./ui"
 
@@ -38,7 +38,7 @@ export function InboxView(props: { repo: string; cwd: string; sessionId: string;
       <StateIcon kind={entry.kind === "mr" ? "mr" : "issue"} state="OPEN" />
       <div className="glp-row-content">
         <div className="glp-row-title">
-          {entry.number ? <span className="glp-num">{entry.kind === "mr" ? "!" : "#"}{entry.number}</span> : null}
+        {entry.number ? <span className="glp-num">{itemSigil(entry.kind)}{entry.number}</span> : null}
           <span className="glp-ellipsis">{entry.title}</span>
           {entry.unread && entry.thread ? <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--glp-accent)", flex: "none" }} /> : null}
         </div>

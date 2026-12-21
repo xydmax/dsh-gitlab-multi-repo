@@ -30,7 +30,7 @@ import {
   openExternal,
   reviewPrompt,
 } from "./actions"
-import { t } from "./i18n"
+import { itemSigil, t } from "./i18n"
 import { nav } from "./nav"
 import { Age, Avatar, Button, CheckDot, Checkbox, Empty, Icon, IconButton, LabelChip, Menu, Modal, Pill, Spinner, StateIcon, type MenuEntry } from "./ui"
 
@@ -189,7 +189,7 @@ export function SearchView(props: { kind: ItemKind; repo: string; cwd: string; s
   const openRow = (item: SearchItem) => props.onOpenItem(item.kind, item.number)
 
   const copyRef = (item: SearchItem) => {
-    navigator.clipboard?.writeText(`${props.repo}${item.kind === "mr" ? "!" : "#"}${item.number}`)
+    navigator.clipboard?.writeText(`${props.repo}${itemSigil(item.kind)}${item.number}`)
     toast({ tone: "success", title: t("Copied") })
   }
 
@@ -503,7 +503,7 @@ export function SearchView(props: { kind: ItemKind; repo: string; cwd: string; s
               <StateIcon kind={item.kind} state={item.state} draft={item.draft} />
               <div className="glp-row-content">
                 <div className="glp-row-title" title={item.title}>
-                  <span className="glp-num">{item.kind === "mr" ? "!" : "#"}{item.number}</span>
+          <span className="glp-num">{itemSigil(item.kind)}{item.number}</span>
                   <span className="glp-ellipsis">{item.title}</span>
                   {item.draft && item.state === "OPEN" ? <Pill tone="draft">{t("Draft")}</Pill> : null}
                 </div>
@@ -523,7 +523,7 @@ export function SearchView(props: { kind: ItemKind; repo: string; cwd: string; s
                     {pendingForRow > 0 ? `${pendingForRow} ${t("to approve")}` : runningForRow > 0 ? t("running") : t("done")}
                   </Pill>
                 ) : null}
-                <span style={{ minWidth: 26, textAlign: "right" }}>{(item.kind === "mr" ? "!" : "#") + item.number}</span>
+                  <span style={{ minWidth: 26, textAlign: "right" }}>{itemSigil(item.kind) + item.number}</span>
                 <Menu label={t("More")} icon="dots" trigger="icon" items={rowMenu(item)} />
               </div>
             </div>
@@ -558,7 +558,7 @@ export function SearchView(props: { kind: ItemKind; repo: string; cwd: string; s
 
 function RowActions(props: { open: boolean; item: SearchItem | undefined; menu: MenuEntry[]; onClose: () => void }) {
   return (
-    <Modal open={props.open} title={props.item ? `${props.item.kind === "mr" ? "!" : "#"}${props.item.number} ${props.item.title}` : ""} onClose={props.onClose} footer={<Button variant="ghost" onClick={props.onClose}>{t("Close")}</Button>}>
+      <Modal open={props.open} title={props.item ? `${itemSigil(props.item.kind)}${props.item.number} ${props.item.title}` : ""} onClose={props.onClose} footer={<Button variant="ghost" onClick={props.onClose}>{t("Close")}</Button>}>
       <div className="glp-col">
         {props.menu.map((entry, index) =>
           entry.type === "separator" ? <div key={index} className="glp-menu-sep" /> : entry.type === "header" ? null : (

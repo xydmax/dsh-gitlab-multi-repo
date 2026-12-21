@@ -1,7 +1,7 @@
 import { useEffect } from "react"
 import { mrFor } from "../shared/core"
 import { useAgent, useCwd, useMrs, useOverview, usePrefs } from "./api"
-import { t } from "./i18n"
+import { setForge, t, useForge } from "./i18n"
 import { nav } from "./nav"
 import { setCurrentRepo } from "./mentions"
 import { CheckDot, Icon } from "./ui"
@@ -12,9 +12,11 @@ export function HeaderChip(props: any) {
   const overview = useOverview(cwd, { poll: 15_000, enabled: !!cwd })
   const mrs = useMrs(cwd, !!overview.data?.remote)
   const data = overview.data
+  useForge()
   useEffect(() => {
     if (data?.remote) setCurrentRepo(data.remote.path)
-  }, [data?.remote?.path])
+    setForge(data?.remote?.provider)
+  }, [data?.remote?.path, data?.remote?.provider])
   if (!prefs.headerChip || !data) return null
   const mr = mrFor(mrs.data as any, data.branch, data.head, data.defaultBranch) as any
   const dirty = data.files.length > 0
@@ -47,7 +49,7 @@ export function HeaderChip(props: any) {
           }}
         >
           <CheckDot state={mr.checks} />
-          <span className="glp-ellipsis">!{mr.number} {mr.title}</span>
+          <span className="glp-ellipsis">{data.remote?.provider === "github" ? "#" : "!"}{mr.number} {mr.title}</span>
         </button>
       ) : null}
     </span>
@@ -57,6 +59,7 @@ export function HeaderChip(props: any) {
 export function ComposerPill(props: any) {
   const sessionId = String(props?.sessionId ?? props?.session?.sessionId ?? "")
   const agent = useAgent(sessionId)
+  const forge = useForge()
   if (!agent.data) return null
   const proposed = agent.data.actions.filter((action) => action.status === "proposed").length
   const running = agent.data.actions.filter((action) => action.status === "approved" || action.status === "running").length
@@ -65,8 +68,8 @@ export function ComposerPill(props: any) {
   return (
     <span data-glp="" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
       <button type="button" className="glp-btn" data-size="sm" data-variant={proposed > 0 ? "primary" : "ghost"} onClick={() => nav.openMain({ show: "activity" })} title={t("Agent proposed changes")}>
-        <Icon name="gitlab" size={11} />
-        <span>GitLab</span>
+        <Icon name={forge === "github" ? "github" : "gitlab"} size={11} />
+        <span>{forge === "github" ? "GitHub" : "GitLab"}</span>
         {proposed > 0 ? <span>{proposed} {t("to approve")}</span> : running > 0 ? <span>{running} {t("running")}</span> : <span>{done} {t("done")}</span>}
       </button>
     </span>
