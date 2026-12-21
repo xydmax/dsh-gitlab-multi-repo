@@ -5,7 +5,8 @@ export interface RepositoryChoice {
   cwd: string
   name: string
   root: string
-  kind: "root" | "submodule"
+  /** `workspace` is the current folder when it is not itself a Git checkout; `child` is a Git checkout found directly inside it. */
+  kind: "root" | "submodule" | "workspace" | "child"
   /** Registered, mounted Git submodule whose checkout is missing. */
   missing?: boolean
   /** A linked root worktree containing this submodule cannot use the parent's gitfile. */

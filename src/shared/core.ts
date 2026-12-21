@@ -207,6 +207,9 @@ export function parseRemote(name: string, url: string, override?: { host?: strin
   path = path.replace(/\.git$/i, "")
   if (override?.project) path = override.project
   if (override?.host) host = override.host
+  // GitHub is a Git host, not a GitLab API. Treat it as local-only so the UI
+  // never sends GitLab requests (for example, /api/v4/user) to GitHub.
+  if (/(^|\.)github\.com$/i.test(host)) return undefined
   if (!path.includes("/") || !host) return undefined
   const parts = path.split("/")
   const repo = parts.pop() ?? ""

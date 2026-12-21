@@ -5,6 +5,8 @@ import type { RepositoryChoice } from "../src/shared/types.ts"
 
 const root: RepositoryChoice = { cwd: "D:/repo", name: "repo", root: "D:/repo", kind: "root" }
 const submodule: RepositoryChoice = { cwd: "D:\\repo\\apps\\web", name: "apps/web", root: "D:\\repo\\apps\\web", kind: "submodule" }
+const workspace: RepositoryChoice = { cwd: "D:\\work", name: "work", root: "D:\\work", kind: "workspace" }
+const child: RepositoryChoice = { cwd: "D:\\work\\app", name: "app", root: "D:\\work\\app", kind: "child" }
 const missing: RepositoryChoice = { ...submodule, cwd: "D:\\repo\\missing", name: "missing", root: "D:\\repo\\missing", missing: true }
 const unavailable: RepositoryChoice = { ...submodule, cwd: "D:\\repo\\linked", name: "linked", root: "D:\\repo\\linked", unavailable: "No runnable gitfile" }
 
@@ -26,4 +28,10 @@ test("only listed selectable checkouts can become current", () => {
 test("no repository inventory cannot produce a current checkout", () => {
   assert.equal(resolveRepositoryChoice(undefined, undefined), undefined)
   assert.equal(resolveRepositoryChoice([], undefined), undefined)
+})
+
+test("a folder of Git repositories starts at the folder and can switch to a child checkout", () => {
+  assert.equal(resolveRepositoryChoice([child, workspace], undefined), workspace)
+  assert.equal(resolveRepositoryChoice([workspace, child], child.cwd), child)
+  assert.equal(resolveRepositoryChoice([workspace, child], "D:\\work\\missing"), undefined)
 })

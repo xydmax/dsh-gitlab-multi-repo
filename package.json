@@ -1,6 +1,6 @@
 {
   "name": "dsh-gitlab-multi-repo",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Git and GitLab side panel for DeepSeek Harness with switching between a repository and its registered submodules.",
   "keywords": [
     "deepseek-harness",

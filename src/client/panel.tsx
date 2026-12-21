@@ -30,6 +30,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
   const selection = { selected, select: (directory: string | undefined) => setChoice({ key, cwd: directory }) }
   const repositories = useRepositories(props.cwd)
   const currentRepo = resolveRepositoryChoice(repositories.data, selection.selected)
+  const hasChildRepository = repositories.data?.some((repo) => repo.kind === "child") ?? false
   // The Host inventory is the allow-list: only a listed, selectable checkout may receive Git reads or writes.
   const repoCwd = selection.selected && currentRepo ? currentRepo.cwd : props.cwd
   const canQuery = !selection.selected || !!currentRepo
@@ -134,7 +135,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
     { label: t("Refresh"), icon: "refresh", onSelect: refresh },
     { type: "separator" },
     { label: t("Pipelines"), icon: "pipeline", disabled: !overviewData?.remote, onSelect: () => { setPage(page === "runs" ? undefined : "runs") } },
-    { label: t("Inbox"), icon: "inbox", onSelect: () => setPage(page === "inbox" ? undefined : "inbox") },
+    { label: t("Inbox"), icon: "inbox", disabled: !overviewData?.remote, onSelect: () => setPage(page === "inbox" ? undefined : "inbox") },
     { label: t("Activity"), icon: "checklist", onSelect: () => setPage(page === "activity" ? undefined : "activity") },
     { type: "separator" },
     { label: t("Open on GitLab"), icon: "external", disabled: !overviewData?.remote, onSelect: () => overviewData?.remote && openExternal(overviewData.remote.web) },
@@ -175,7 +176,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
         <div className="glp-topbar">
           <RepositorySwitcher key={`${key}:empty`} cwd={props.cwd} canSwitch={!busy && !!currentRepo && canQuery} current={currentRepo} onSelect={(dir) => { selection.select(dir); setPage(undefined); if (!dir) void overview.refetch() }} onRefresh={refreshRepositories} />
         </div>
-        <div className="glp-empty"><Icon name="branch" size={22} /><span>{selection.selected ? t("This repository is not available.") : t("Not a git repository")}</span></div>
+        <div className="glp-empty"><Icon name="branch" size={22} /><span>{selection.selected ? t("This repository is not available.") : currentRepo?.kind === "workspace" ? hasChildRepository ? t("Choose a Git repository from the selector above.") : t("No repositories found in this folder.") : t("Not a git repository")}</span></div>
       </Shell>
     )
   }
@@ -213,13 +214,22 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
             {proposed > 0 ? <span className="glp-count-badge" data-tone="warn">{proposed > 99 ? "99+" : proposed}</span> : null}
           </span>
           <IconButton icon="refresh" label={t("Fetch all")} pressed={busy === "fetch"} disabled={!!busy || !canQuery} onClick={() => void run("fetch", async () => { await rpc("fetch", { cwd: repoCwd }); refresh() })} />
-          <span className="glp-bell">
-            <IconButton icon="bell" label={t("Inbox")} pressed={page === "inbox"} onClick={() => setPage(page === "inbox" ? undefined : "inbox")} />
-            {unread > 0 ? <span className="glp-count-badge">{unread > 99 ? "99+" : unread}</span> : null}
-          </span>
+          {current.remote ? (
+            <span className="glp-bell">
+              <IconButton icon="bell" label={t("Inbox")} pressed={page === "inbox"} onClick={() => setPage(page === "inbox" ? undefined : "inbox")} />
+              {unread > 0 ? <span className="glp-count-badge">{unread > 99 ? "99+" : unread}</span> : null}
+            </span>
+          ) : null}
           <Menu items={topItems} label={t("More")} icon="dots" />
         </div>
       </div>
+
+      {!current.remote ? (
+        <div className="glp-alert" data-tone="info" style={{ margin: "6px 8px 0", flex: "none" }}>
+          <Icon name="warning" size={13} />
+          <span style={{ flex: 1 }}>{t("No GitLab remote: local Git features work, but GitLab merge requests, issues, and pipelines are unavailable.")}</span>
+        </div>
+      ) : null}
 
       {page ? (
         <div className="glp-branchbar" style={{ padding: 0 }}>

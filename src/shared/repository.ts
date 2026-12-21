@@ -18,5 +18,6 @@ export function resolveRepositoryChoice(
     return chosen && repositorySelectable(chosen) ? chosen : undefined
   }
   return repositories.find((repo) => repo.kind === "root" && repositorySelectable(repo))
+    ?? repositories.find((repo) => repo.kind === "workspace" && repositorySelectable(repo))
     ?? repositories.find(repositorySelectable)
 }

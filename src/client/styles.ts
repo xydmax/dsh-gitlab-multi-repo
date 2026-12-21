@@ -93,8 +93,8 @@ export const styles = String.raw`
 .glp-hidden { display: none !important; }
 
 /* Top bar */
-.glp-topbar { display: flex; align-items: center; gap: 4px; height: 38px; padding: 0 6px 0 10px; border-bottom: 0.5px solid var(--glp-border); flex: none; background: var(--glp-panel); }
-.glp-repo { flex: none; max-width: 55%; }
+.glp-topbar { display: flex; align-items: center; gap: 2px; height: 38px; padding: 0 4px 0 8px; border-bottom: 0.5px solid var(--glp-border); flex: none; background: var(--glp-panel); }
+.glp-repo { flex: 0 1 auto; min-width: 0; max-width: 55%; }
 /* .glp-branch-button caps menus at 55%; the repository trigger owns its own space up to .glp-repo's limit. */
 .glp-branch-button.glp-repo-button { min-width: 0; max-width: 100%; }
 .glp-repo-button[data-recovery] { font-weight: 550; }
@@ -107,11 +107,11 @@ export const styles = String.raw`
 .glp-repository-option[data-selected]:hover { background: var(--glp-active); }
 .glp-repository-option-label { overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; }
 .glp-repository-option-icon { width: 14px; display: inline-flex; justify-content: center; flex: none; margin-top: 1px; }
-.glp-tabs { display: flex; align-items: center; gap: 1px; margin-left: 4px; min-width: 0; overflow: hidden; }
-.glp-tab { border: 0; background: transparent; color: var(--glp-text-2); padding: 5px 7px; border-radius: var(--glp-radius-sm); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; position: relative; }
+.glp-tabs { display: flex; align-items: center; gap: 1px; margin-left: 2px; flex: none; min-width: 0; overflow: hidden; }
+.glp-tab { border: 0; background: transparent; color: var(--glp-text-2); padding: 5px 5px; border-radius: var(--glp-radius-sm); cursor: pointer; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; position: relative; }
 .glp-tab[data-selected] { color: var(--glp-text); background: var(--glp-active); }
 .glp-tab-count { font-size: 10.5px; color: var(--glp-text-2); background: var(--glp-panel-3); border-radius: 999px; padding: 0 5px; min-width: 16px; text-align: center; line-height: 16px; }
-.glp-topbar-actions { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.glp-topbar-actions { display: flex; align-items: center; gap: 0; margin-left: auto; flex: none; }
 .glp-bell { position: relative; }
 .glp-count-badge { position: absolute; top: -4px; right: -4px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 999px; background: var(--glp-accent); color: #fff; font-size: 9px; line-height: 14px; text-align: center; }
 .glp-count-badge[data-tone="warn"] { background: var(--glp-warn); }

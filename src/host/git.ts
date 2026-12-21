@@ -2,7 +2,7 @@ import { existsSync } from "node:fs"
 import { readdir, readFile, realpath } from "node:fs/promises"
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 import { arg, batched, pathspec, run, type Log } from "./exec"
-import { BRANCH_FORMAT, LOG_FORMAT, FIELD, parseBranches, parseLog, parseRemote, parseStatus, parseSubmodules, parseWorktrees } from "../shared/core"
+import { BRANCH_FORMAT, LOG_FORMAT, FIELD, parseBranches, parseLog, parseRemote, parseStatus, parseSubmodules, parseWorktrees, sameRepositoryPath } from "../shared/core"
 import type { Branch, Commit, CommitDetails, MergeRequests, Operation, Overview, PrDefaults, Remote, RepositoryChoice } from "../shared/types"
 
 const FACTS_TTL = 60_000
@@ -136,9 +136,34 @@ export function createGit(deps: GitDeps) {
     }
   }
 
+  /**
+   * A non-Git workspace is still useful as a folder of checkouts: list the
+   * workspace itself plus Git repositories directly inside it. Keep this
+   * shallow and skip dependency folders so opening a large workspace stays quick.
+   */
+  const workspaceRepositories = async (cwd: string): Promise<RepositoryChoice[]> => {
+    const workspace = resolve(cwd)
+    const choices: RepositoryChoice[] = [{ cwd: workspace, name: basename(workspace) || workspace, root: workspace, kind: "workspace" }]
+    let entries
+    try {
+      entries = await readdir(workspace, { withFileTypes: true })
+    } catch {
+      return choices
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name === "node_modules" || entry.name.startsWith(".")) continue
+      const candidate = join(workspace, entry.name)
+      if (!existsSync(join(candidate, ".git"))) continue
+      const top = (await probe(candidate, ["rev-parse", "--show-toplevel"])).trim()
+      if (!top || !sameRepositoryPath(top, candidate)) continue
+      choices.push({ cwd: top, name: entry.name, root: top, kind: "child" })
+    }
+    return [choices[0], ...choices.slice(1).sort((a, b) => a.name.localeCompare(b.name))]
+  }
+
   const repositories = async (cwd: string): Promise<RepositoryChoice[]> => {
     const found = await factsOf(cwd)
-    if (!found) return []
+    if (!found) return workspaceRepositories(cwd)
     const root = await realpath(found.root).catch(() => resolve(found.root))
     const rootChoice: RepositoryChoice = { cwd: found.root, name: basename(found.root), root: found.root, kind: "root" }
     const output = await probe(found.root, ["config", "--file", ".gitmodules", "--null", "--get-regexp", "^submodule\\..*\\..*$"])

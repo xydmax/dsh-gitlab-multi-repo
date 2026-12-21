@@ -115,6 +115,8 @@ test("parseRemote accepts GitLab https, scp-like ssh, subgroups and self-hosted 
   const https = parseRemote("upstream", "https://user:token@gitlab.example.com:8443/group/app.git")
   assert.equal(https?.path, "group/app")
   assert.equal(https?.scheme, "https")
+  assert.equal(parseRemote("origin", "https://github.com/xydmax/dsh-gitlab-multi-repo.git"), undefined)
+  assert.equal(parseRemote("origin", "git@github.com:xydmax/dsh-gitlab-multi-repo.git"), undefined)
 })
 
 test("parsePatch numbers lines and finds hunks", () => {
