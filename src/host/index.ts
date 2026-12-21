@@ -196,7 +196,7 @@ export function apply(ctx: Ctx, config: Config = {}) {
   // Only the panel's own snapshot of methods is reachable: internal helpers (raw requests, queue primitives) stay inside.
   const gitMethods = [
     "log", "show", "branches", "mergedBranches", "outgoing", "diff", "mrDefaults", "stage", "unstage", "discard",
-    "commit", "checkout", "createBranch", "deleteBranch", "deleteBranches", "undoCommit", "deleteRemoteBranch", "merge",
+    "commit", "checkout", "createBranch", "createTag", "deleteBranch", "deleteBranches", "undoCommit", "deleteRemoteBranch", "merge",
     "rebase", "cherryPick", "revert", "abort", "continue", "fetch", "pull", "pullFrom", "push", "pushBranch", "stash", "stashPop",
     "worktreeAdd", "worktreeRemove",
   ] as const

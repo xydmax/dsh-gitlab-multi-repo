@@ -620,6 +620,19 @@ const ZH: Record<string, string> = {
   "Git, pull requests, issues and Actions": "Git、拉取请求、议题与 Actions",
   "Open GitHub / GitLab Multi-Repo panel": "打开 GitHub / GitLab 多仓库面板",
   "GitHub / GitLab with repository and submodule selection": "支持仓库与子模块切换的 GitHub / GitLab 面板",
+  "New tag": "新建标签",
+  "New tag…": "新建标签…",
+  "Tag this commit…": "在此提交打标签…",
+  "Tag name": "标签名",
+  "Tag message (optional)": "标签说明（可选）",
+  "Leave empty for a lightweight tag.": "留空则创建轻量标签。",
+  "Target commit": "目标提交",
+  "HEAD or a commit SHA": "HEAD 或提交 SHA",
+  "Also push to {remote}": "同时推送到 {remote}",
+  "Pushes only the new tag; no branch is pushed.": "只推送新标签，不推送分支。",
+  "Tag {name} created": "标签 {name} 已创建",
+  "Tag {name} created and pushed": "标签 {name} 已创建并推送",
+  "Tag created locally, but push failed": "标签已在本地创建，但推送失败",
 }
 
 /**

@@ -96,6 +96,13 @@ export interface Branch {
   worktree?: string
 }
 
+export interface CreateTagResult {
+  name: string
+  sha: string
+  pushed: boolean
+  pushError?: string
+}
+
 export type ItemState = "OPEN" | "CLOSED" | "MERGED"
 export type ItemKind = "issue" | "mr"
 export type CloseReason = "completed" | "not_planned" | "duplicate"

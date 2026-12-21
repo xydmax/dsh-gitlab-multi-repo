@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs"
 import { readdir, readFile, realpath } from "node:fs/promises"
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
-import { arg, batched, pathspec, run, type Log } from "./exec"
-import { BRANCH_FORMAT, LOG_FORMAT, FIELD, parseBranches, parseLog, parseRemote, parseStatus, parseSubmodules, parseWorktrees, sameRepositoryPath } from "../shared/core"
-import type { Branch, Commit, CommitDetails, MergeRequests, Operation, Overview, PrDefaults, Remote, RepositoryChoice } from "../shared/types"
+import { arg, batched, pathspec, run, type Log } from "./exec.ts"
+import { BRANCH_FORMAT, LOG_FORMAT, FIELD, parseBranches, parseLog, parseRemote, parseStatus, parseSubmodules, parseWorktrees, sameRepositoryPath } from "../shared/core.ts"
+import type { Branch, Commit, CommitDetails, CreateTagResult, MergeRequests, Operation, Overview, PrDefaults, Remote, RepositoryChoice } from "../shared/types.ts"
 
 const FACTS_TTL = 60_000
 const OPEN_MRS_TTL = 2 * 60_000
@@ -400,6 +400,36 @@ export function createGit(deps: GitDeps) {
       }),
     createBranch: ({ cwd, name, start, checkout }: { cwd: string; name: string; start: string | null; checkout: boolean }) =>
       write(cwd, [...(checkout ? ["switch", "-c"] : ["branch"]), arg(name), ...(start ? ["--no-track", arg(start)] : [])]),
+    createTag: ({ cwd, name, message, target, push }: { cwd: string; name: string; message?: string; target?: string | null; push?: boolean }): Promise<CreateTagResult> =>
+      mutate(cwd, async () => {
+        const tag = name.trim()
+        if (!tag) throw new Error("Tag name is required.")
+        arg(tag)
+        const valid = await git(cwd, ["check-ref-format", `refs/tags/${tag}`]).then(() => true, () => false)
+        if (!valid) throw new Error(`"${tag}" is not a valid tag name.`)
+        if ((await probe(cwd, ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}`])).trim()) {
+          throw new Error(`Tag "${tag}" already exists.`)
+        }
+        const selector = target?.trim() || "HEAD"
+        const sha = (await git(cwd, ["rev-parse", "--verify", `${arg(selector)}^{commit}`]).catch(() => {
+          throw new Error(`Cannot tag "${selector}": it is not a commit.`)
+        })).trim()
+        const annotation = (message ?? "").trim()
+        await git(cwd, annotation ? ["tag", "-a", arg(tag), "-m", annotation, sha] : ["tag", arg(tag), sha])
+        let pushed = false
+        let pushError: string | undefined
+        if (push) {
+          const repo = await remote(cwd)
+          const remoteName = repo?.name ?? "origin"
+          try {
+            await git(cwd, ["push", arg(remoteName), `refs/tags/${tag}`])
+            pushed = true
+          } catch (error) {
+            pushError = error instanceof Error ? error.message : String(error)
+          }
+        }
+        return { name: tag, sha, pushed, ...(pushError ? { pushError } : {}) }
+      }, !!push),
     deleteBranch: ({ cwd, name, force }: { cwd: string; name: string; force: boolean }) => write(cwd, ["branch", force ? "-D" : "-d", arg(name)]),
     deleteBranches: ({ cwd, names, force }: { cwd: string; names: readonly string[]; force: boolean }) =>
       mutate(cwd, () =>

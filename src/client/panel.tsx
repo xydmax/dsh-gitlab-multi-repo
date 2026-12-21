@@ -5,7 +5,7 @@ import { resolveRepositoryChoice } from "../shared/repository"
 import { layout, type GraphRow } from "../shared/graph"
 import type { Branch, Commit, FileChange, ItemKind, MergeRequest, Overview } from "../shared/types"
 import { api, errorText, getPrefs, keys, openSessionAt, queryClient, rpc, toast, updatePrefs, useAgent, useBranches, useCommit, useDiff, useInbox, useItem, useLog, useMrs, useOverview, usePrefs, useRepositories } from "./api"
-import { CleanupDialog, CreateIssueDialog, CreateMrDialog, MergeDialog, NewBranchDialog, PromptDialog, SavedRepliesDialog, finishBranch, finishWorktree, openExternal, errorToast } from "./actions"
+import { CleanupDialog, CreateIssueDialog, CreateMrDialog, CreateTagDialog, MergeDialog, NewBranchDialog, PromptDialog, SavedRepliesDialog, finishBranch, finishWorktree, openExternal, errorToast } from "./actions"
 import { DiffView } from "./diff"
 import { itemSigil, setForge, t, useForge } from "./i18n"
 import { nav, type MainPage, type MainParams } from "./nav"
@@ -47,8 +47,9 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
   }
   const [branchOpen, setBranchOpen] = useState(false)
   const [pullFromOpen, setPullFromOpen] = useState(false)
-  const [dialog, setDialog] = useState<"newBranch" | "createMr" | "createIssue" | "cleanup" | "replies" | "settings" | undefined>()
+  const [dialog, setDialog] = useState<"newBranch" | "createMr" | "createIssue" | "newTag" | "cleanup" | "replies" | "settings" | undefined>()
   const [mergeMr, setMergeMr] = useState<MergeRequest>()
+  const [tagTarget, setTagTarget] = useState<string>()
   const [busy, setBusy] = useState<string>()
   const [cleanup, setCleanup] = useState<CleanupCandidate[]>([])
   const [prompt, setPrompt] = useState<{ title: string; placeholder?: string; initial?: string; onSubmit: (value: string) => Promise<void> }>()
@@ -57,6 +58,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
     if (!canQuery) return
     setDialog(undefined)
     setMergeMr(undefined)
+    setTagTarget(undefined)
     setPrompt(undefined)
     setBranchOpen(false)
     setPullFromOpen(false)
@@ -136,6 +138,11 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
     setDialog("cleanup")
   }
 
+  const openTag = (target?: string) => {
+    setTagTarget(target)
+    setDialog("newTag")
+  }
+
   const topItems: MenuEntry[] = [
     { label: t("Refresh"), icon: "refresh", onSelect: refresh },
     { type: "separator" },
@@ -145,6 +152,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
     { type: "separator" },
     { label: t("Open on GitLab"), icon: "external", disabled: !overviewData?.remote, onSelect: () => overviewData?.remote && openExternal(overviewData.remote.web) },
     { label: t("New issue"), icon: "plus", disabled: !overviewData?.remote, onSelect: () => setDialog("createIssue") },
+    { label: t("New tag…"), icon: "tag", disabled: !current?.head, onSelect: () => openTag() },
     { label: t("Saved replies"), icon: "comment", disabled: !overviewData?.remote, onSelect: () => setDialog("replies") },
     { type: "separator" },
     { label: t("Header chip"), icon: "branch", checked: prefs.headerChip, onSelect: () => updatePrefs((draft) => { draft.headerChip = !draft.headerChip }) },
@@ -255,6 +263,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
           onPullFrom={() => { setBranchOpen(false); setPullFromOpen(true) }}
           onRun={run}
           onDialog={setDialog}
+          onNewTag={() => openTag()}
           onMerge={setMergeMr}
           onCleanup={openCleanup}
           onRefresh={refresh}
@@ -266,7 +275,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
         {page === "activity" ? <ActivityView sessionId={props.sessionId} repo={current.remote?.path ?? ""} cwd={repoCwd} onOpenItem={openItem} /> : null}
         {page === "runs" && current.remote ? <RunsView repo={current.remote.path} branch={current.branch} cwd={repoCwd} /> : null}
         {!page && view === "changes" ? <ChangesView key={canQuery ? repoCwd : undefined} overview={current} cwd={repoCwd} onOpenItem={openItem} onPrompt={(input) => setPrompt(input)} /> : null}
-        {!page && view === "history" ? <HistoryView overview={current} cwd={repoCwd} onOpenItem={openItem} onOpenCommit={(sha) => current.remote && nav.openCommit({ repo: current.remote.path, sha })} onPrompt={(input) => setPrompt(input)} /> : null}
+        {!page && view === "history" ? <HistoryView overview={current} cwd={repoCwd} onOpenItem={openItem} onOpenCommit={(sha) => current.remote && nav.openCommit({ repo: current.remote.path, sha })} onPrompt={(input) => setPrompt(input)} onTag={(sha) => openTag(sha)} /> : null}
         {!page && view === "mrs" && current.remote ? (
           <SearchView kind="mr" repo={current.remote.path} cwd={repoCwd} sessionId={props.sessionId} overview={current} onOpenItem={openItem} />
         ) : null}
@@ -277,6 +286,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
 
       <CreateMrDialog open={canQuery && dialog === "createMr"} cwd={repoCwd} branch={current.branch} defaultBranch={current.defaultBranch} branches={branches.data ?? []} issueNumber={currentIssue} onClose={() => setDialog(undefined)} onDone={refresh} />
       <CreateIssueDialog open={canQuery && dialog === "createIssue"} cwd={repoCwd} onClose={() => setDialog(undefined)} onDone={refresh} />
+      <CreateTagDialog open={canQuery && dialog === "newTag"} cwd={repoCwd} defaultTarget={tagTarget ?? current.head ?? "HEAD"} remote={current.remote?.name} onClose={() => setDialog(undefined)} onDone={refresh} />
       <MergeDialog open={canQuery && !!mergeMr} repo={current.remote?.path ?? ""} number={mergeMr?.number ?? 0} onClose={() => setMergeMr(undefined)} onDone={refresh} />
       <NewBranchDialog open={canQuery && dialog === "newBranch"} cwd={repoCwd} start={current.defaultBranch ?? undefined} onClose={() => setDialog(undefined)} onDone={refresh} />
       <CriticalCleanup open={canQuery && dialog === "cleanup"} candidates={cleanup} cwd={repoCwd} onClose={() => setDialog(undefined)} onDone={refresh} />
@@ -394,6 +404,7 @@ function BranchBar(props: {
   onPullFrom: () => void
   onRun: (id: string, work: () => Promise<void>) => Promise<void>
   onDialog: (dialog: "createMr" | "newBranch" | "replies") => void
+  onNewTag: () => void
   onMerge: (mr: MergeRequest) => void
   onCleanup: () => void
   onRefresh: () => void
@@ -442,6 +453,7 @@ function BranchBar(props: {
   }, [mr?.state, linked, repo])
   const menu: MenuEntry[] = [
     { label: t("New branch"), icon: "plus", onSelect: () => props.onDialog("newBranch") },
+    { label: t("New tag…"), icon: "tag", disabled: !o.head, onSelect: props.onNewTag },
     { label: t("Create merge request"), icon: "mr", disabled: !o.branch || !o.remote, onSelect: () => props.onDialog("createMr") },
     { label: t("Force push"), icon: "cloud-upload", disabled: !o.branch || !!props.busy, onSelect: () => {
       if (!window.confirm(t("Force push {branch} with --force-with-lease? Commits it replaces are lost.", { branch: o.branch ?? "" }))) return
@@ -762,7 +774,7 @@ const ROW = 28
 const PAD = 8
 const LANE_COLORS = ["#4b5bd7", "#2f9e44", "#f76b15", "#e5484d", "#8e4ec6", "#12a594", "#ffb224", "#e93d82", "#3e63dd", "#46a758"]
 
-function HistoryView(props: { overview: Overview; cwd: string; onOpenItem: (kind: ItemKind, number: number) => void; onOpenCommit: (sha: string) => void; onPrompt: (input: any) => void }) {
+function HistoryView(props: { overview: Overview; cwd: string; onOpenItem: (kind: ItemKind, number: number) => void; onOpenCommit: (sha: string) => void; onPrompt: (input: any) => void; onTag: (sha: string) => void }) {
   const [scope, setScope] = useState<"current" | "local" | "all">(getPrefs().graphScope)
   const log = useLog(props.cwd, scope, 300)
   const rows = useMemo(() => layout((log.data ?? []).map((commit) => ({ hash: commit.hash, parents: commit.parents }))), [log.data])
@@ -835,6 +847,7 @@ function HistoryView(props: { overview: Overview; cwd: string; onOpenItem: (kind
               setMessage={setMessage}
               onAct={act}
               onOpenCommit={props.onOpenCommit}
+              onTag={props.onTag}
             />
           ) : null}
         </div>
@@ -881,6 +894,7 @@ function CommitDetail(props: {
   setMessage: (value: string) => void
   onAct: (id: string, work: () => Promise<unknown>, success?: string) => Promise<void>
   onOpenCommit: (sha: string) => void
+  onTag: (sha: string) => void
 }) {
   const details = useCommit(props.cwd, props.commit.hash)
   const [openFile, setOpenFile] = useState<string>()
@@ -895,6 +909,7 @@ function CommitDetail(props: {
           const name = window.prompt(t("New branch from here"), `fix/${props.commit.hash.slice(0, 7)}`)
           if (name) void props.onAct("branch", async () => { await rpc("createBranch", { cwd: props.cwd, name, start: props.commit.hash, checkout: true }); toast({ tone: "success", title: t("Branch created") }) })
         }}>{t("New branch from here")}</Button>
+        <Button size="sm" variant="ghost" icon="tag" onClick={() => props.onTag(props.commit.hash)}>{t("Tag this commit…")}</Button>
         <Button size="sm" variant="ghost" onClick={() => void props.onAct("cherry", async () => { await rpc("cherryPick", { cwd: props.cwd, hash: props.commit.hash }); toast({ tone: "success", title: t("Cherry-picked") }) })}>{t("Cherry-pick")}</Button>
         <Button size="sm" variant="ghost" onClick={() => void props.onAct("revert", async () => { await rpc("revert", { cwd: props.cwd, hash: props.commit.hash }); toast({ tone: "success", title: t("Reverted") }) })}>{t("Revert")}</Button>
         {props.remote ? <Button size="sm" variant="ghost" icon="external" onClick={() => openExternal(`${props.remote}/-/commit/${props.commit.hash}`)}>{t("Open on GitLab")}</Button> : null}

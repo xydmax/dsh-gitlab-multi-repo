@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { issueBranchName, withClosing } from "../shared/core"
-import type { Branch, CloseReason, Item, ItemKind, Label, MergeRequest, Overview, RepoMeta } from "../shared/types"
+import type { Branch, CloseReason, CreateTagResult, Item, ItemKind, Label, MergeRequest, Overview, RepoMeta } from "../shared/types"
 import type { SavedReply, SavedSearch, Prefs } from "./api"
 import { api, errorText, getPrefs, keys, openSessionAt, pluginCtx, queryClient, rpc, startAgentSession, toast, updatePrefs, useBranches, useMeta, usePrefs } from "./api"
 import { getForge, itemSigil, t } from "./i18n"
@@ -348,6 +348,76 @@ export function NewBranchDialog(props: { open: boolean; cwd: string; start?: str
         <input className="glp-input" value={start} onChange={(event) => setStart(event.target.value)} placeholder="origin/main (defaults to HEAD)" />
       </label>
       <Checkbox checked={checkout} onChange={setCheckout} label={t("Checkout after creating")} />
+    </Modal>
+  )
+}
+
+export function CreateTagDialog(props: { open: boolean; cwd: string; defaultTarget?: string; remote?: string; onClose: () => void; onDone: () => void }) {
+  const [name, setName] = useState("")
+  const [message, setMessage] = useState("")
+  const [target, setTarget] = useState(props.defaultTarget ?? "HEAD")
+  const [push, setPush] = useState(false)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!props.open) return
+    setName("")
+    setMessage("")
+    setTarget(props.defaultTarget ?? "HEAD")
+    setPush(false)
+  }, [props.open, props.defaultTarget])
+  return (
+    <Modal
+      open={props.open}
+      title={t("New tag")}
+      onClose={props.onClose}
+      width={520}
+      footer={
+        <>
+          <Button variant="ghost" onClick={props.onClose}>{t("Cancel")}</Button>
+          <Button
+            variant="primary"
+            busy={busy}
+            disabled={!name.trim() || !target.trim()}
+            onClick={async () => {
+              setBusy(true)
+              try {
+                const result = await rpc<CreateTagResult>("createTag", {
+                  cwd: props.cwd,
+                  name: name.trim(),
+                  message: message.trim() || undefined,
+                  target: target.trim() || undefined,
+                  push,
+                })
+                toast({ tone: "success", title: t(result.pushed ? "Tag {name} created and pushed" : "Tag {name} created", { name: result.name }) })
+                if (result.pushError) toast({ tone: "error", title: t("Tag created locally, but push failed"), description: result.pushError })
+                props.onClose()
+                props.onDone()
+              } catch (error) {
+                errorToast(error)
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            {t("Create")}
+          </Button>
+        </>
+      }
+    >
+      <label className="glp-col" style={{ gap: 4 }}>
+        <span className="glp-dim">{t("Tag name")}</span>
+        <input className="glp-input" autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="v0.3.0" />
+      </label>
+      <label className="glp-col" style={{ gap: 4 }}>
+        <span className="glp-dim">{t("Target commit")}</span>
+        <input className="glp-input" value={target} onChange={(event) => setTarget(event.target.value)} placeholder={t("HEAD or a commit SHA")} />
+      </label>
+      <label className="glp-col" style={{ gap: 4 }}>
+        <span className="glp-dim">{t("Tag message (optional)")}</span>
+        <TextArea rows={4} value={message} onChange={(event) => setMessage(event.target.value)} placeholder={t("Leave empty for a lightweight tag.")} />
+      </label>
+      <Checkbox checked={push} onChange={setPush} label={t("Also push to {remote}", { remote: props.remote ?? "origin" })} />
+      {push ? <div className="glp-faint" style={{ fontSize: 11 }}>{t("Pushes only the new tag; no branch is pushed.")}</div> : null}
     </Modal>
   )
 }
