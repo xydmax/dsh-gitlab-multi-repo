@@ -1,0 +1,71 @@
+{
+  "name": "dsh-gitlab-multi-repo",
+  "version": "0.2.0-local.1",
+  "description": "Git and GitLab side panel for DeepSeek Harness with switching between a repository and its registered submodules.",
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "gitlab",
+    "git",
+    "merge-requests",
+    "issues",
+    "code-review",
+    "triage"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "locale/*.json",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-commands",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-shortcuts",
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-api-remotes"
+      ]
+    }
+  },
+  "engines": {
+    "dsh": ">=0.3.0-rc.2 <0.4.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs --watch",
+    "prepack": "npm run build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
+    "mock": "node scripts/mock-gitlab.mjs"
+  },
+  "devDependencies": {
+    "@tanstack/react-query": "^5.90.5",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "esbuild": "^0.25.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "typescript": "^5.8.0"
+  },
+  "private": true
+}
