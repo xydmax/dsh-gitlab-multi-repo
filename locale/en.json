@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "GitHub / GitLab Multi-Repo",
+    "title": "Git Multi-Repo Workbench",
     "description": "Git with automatic GitHub or GitLab hosting: changes, commit graph, branches, pull/merge requests, issues, Actions/pipelines, reviews, triage and agent tools with an approval queue."
   }
 }

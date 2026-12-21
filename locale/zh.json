@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "GitHub / GitLab 多仓库",
+    "title": "Git 多仓工作台",
     "description": "DeepSeek Harness 的 Git 与 GitHub / GitLab 侧栏面板：自动识别远端平台，提供变更、提交图、分支、拉取/合并请求、议题、Actions/流水线、评审、分诊，以及带审批队列的 Agent 工具。"
   }
 }

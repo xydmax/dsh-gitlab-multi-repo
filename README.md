@@ -1,4 +1,4 @@
-# dsh-gitlab-multi-repo（GitHub / GitLab 多仓库）
+# dsh-gitlab-multi-repo（Git 多仓工作台）
 
 面向 DeepSeek Harness 的 Git / GitHub / GitLab 侧边栏插件，可在当前 Git 仓库及已检出的 Git 子模块之间切换。插件按所选仓库的 remote 自动识别托管平台：GitHub 仓库显示 PR、Issues 与 Actions，GitLab 仓库显示 MR、议题与流水线。
 
@@ -123,7 +123,7 @@ provider，其他 remote 走 GitLab provider。两个 provider 的请求、缓�
 
 打开方式：
 
-- 右侧边栏 `+` → 指南页中的 **GitHub / GitLab 多仓库**；
+- 右侧边栏 `+` → 指南页中的 **Git 多仓工作台**；
 - 会话标题栏的分支 chip（这是本插件自己的标签入口）；
 - 命令面板的 `gitlab-multi-repo`，或输入框的 `/gitlab-multi-repo` 斜杠命令；
 - 原版插件的快捷键 `⌘⇧G`/`Ctrl+Shift+G` 保持归原版使用，本插件不覆盖它。

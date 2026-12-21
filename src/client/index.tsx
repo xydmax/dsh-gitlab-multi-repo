@@ -109,10 +109,10 @@ export function apply(ctx: Ctx) {
           id: MAIN_ID,
           kind: MAIN_KIND,
           keepMounted: true,
-          title: () => t("GitHub / GitLab Multi-Repo"),
-          guide: [{ id: "open", order: 46, title: () => t("GitHub / GitLab Multi-Repo"), description: () => t("Git, pull requests, issues and Actions") }],
+          title: () => t("Git Multi-Repo Workbench"),
+          guide: [{ id: "open", order: 46, title: () => t("Git Multi-Repo Workbench"), description: () => t("Git, pull requests, issues and Actions") }],
         }),
-        ctx.sidebarRightTabs.register({ id: ITEM_ID, kind: ITEM_KIND, multiple: true, keepMounted: true, title: () => t("GitHub / GitLab Multi-Repo") }),
+        ctx.sidebarRightTabs.register({ id: ITEM_ID, kind: ITEM_KIND, multiple: true, keepMounted: true, title: () => t("Git Multi-Repo Workbench") }),
         ctx.sidebarRightTabs.register({ id: RUN_ID, kind: RUN_KIND, multiple: true, title: () => t("Pipelines") }),
         ctx.sidebarRightTabs.register({ id: COMMIT_ID, kind: COMMIT_KIND, multiple: true, title: () => t("History") }),
       ]
@@ -140,7 +140,7 @@ export function apply(ctx: Ctx) {
   )
   safe(ctx, "settings card", () =>
     ctx.slots.inject("settings.section", () =>
-      ctx.slots.register({ name: "settings.section", id: "gitlab-multi-repo", order: 80, label: () => t("GitHub / GitLab Multi-Repo") }, SettingsCard),
+      ctx.slots.register({ name: "settings.section", id: "gitlab-multi-repo", order: 80, label: () => t("Git Multi-Repo Workbench") }, SettingsCard),
     ),
   )
 
@@ -151,7 +151,7 @@ export function apply(ctx: Ctx) {
       () =>
         shortcuts.register({
           id: "gitlab-multi-repo.open",
-          label: () => t("Open GitHub / GitLab Multi-Repo panel"),
+          label: () => t("Open Git Multi-Repo Workbench"),
           aliases: ["gitlab-multi-repo", "gitlabp"],
           // The original plugin keeps the global Ctrl+Shift+G binding. This fork
           // is available through the command palette, slash command and guide.
@@ -171,7 +171,7 @@ export function apply(ctx: Ctx) {
       () =>
         commandUi.register({
           name: "gitlab-multi-repo",
-          label: () => t("Open GitHub / GitLab Multi-Repo panel"),
+          label: () => t("Open Git Multi-Repo Workbench"),
           description: () => t("GitHub / GitLab with repository and submodule selection"),
           available: () => true,
           ui: { kind: "action", run: () => nav.openMain() },
