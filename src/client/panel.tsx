@@ -825,37 +825,44 @@ function HistoryView(props: { overview: Overview; cwd: string; onOpenItem: (kind
         <span className="glp-spacer" />
         <span className="glp-faint" style={{ fontSize: 10.5 }}>{log.data.length} {t("commits")}</span>
       </div>
-      {log.data.map((commit, index) => (
-        <div key={commit.hash}>
-          <div className="glp-graph-row" data-selected={selected === commit.hash ? "" : undefined} onClick={() => setSelected(selected === commit.hash ? undefined : commit.hash)}>
-            <GraphCell row={rows[index]} />
-            <div className="glp-graph-main">
-              <div className="glp-col" style={{ flex: 1, minWidth: 0 }}>
-                <div className="glp-row" style={{ minWidth: 0 }}>
-                  {commit.refs.filter((ref) => ref.kind !== "head" || ref.name === "HEAD").slice(0, 2).map((ref) => <RefTag key={ref.name + ref.kind} name={ref.name} kind={ref.kind} />)}
-                  <span className="glp-graph-subject" title={commit.subject}>{commit.subject}</span>
-                </div>
-                <div className="glp-graph-meta">
-                  {commit.author} · <Age date={commit.date} title /> · <span className="glp-mono">{commit.hash.slice(0, 7)}</span>
+      {log.data.map((commit, index) => {
+        const refs = visibleRefs(commit)
+        return (
+          <div key={commit.hash}>
+            <div className="glp-graph-row" data-selected={selected === commit.hash ? "" : undefined} onClick={() => setSelected(selected === commit.hash ? undefined : commit.hash)}>
+              <GraphCell row={rows[index]} />
+              <div className="glp-graph-main">
+                <div className="glp-col" style={{ flex: 1, minWidth: 0 }}>
+                  <div className="glp-row glp-commit-summary" style={{ minWidth: 0 }}>
+                    {refs.length > 0 ? (
+                      <span className="glp-commit-refs">
+                        {refs.slice(0, 2).map((ref) => <RefTag key={ref.name + ref.kind} name={ref.name} kind={ref.kind} />)}
+                      </span>
+                    ) : null}
+                    <span className="glp-graph-subject" title={commit.subject}>{commit.subject}</span>
+                  </div>
+                  <div className="glp-graph-meta">
+                    {commit.author} · <Age date={commit.date} title /> · <span className="glp-mono">{commit.hash.slice(0, 7)}</span>
+                  </div>
                 </div>
               </div>
             </div>
+            {selected === commit.hash ? (
+              <CommitDetail
+                commit={commit}
+                cwd={props.cwd}
+                remote={remote?.web}
+                busy={busy}
+                message={message}
+                setMessage={setMessage}
+                onAct={act}
+                onOpenCommit={props.onOpenCommit}
+                onTag={props.onTag}
+              />
+            ) : null}
           </div>
-          {selected === commit.hash ? (
-            <CommitDetail
-              commit={commit}
-              cwd={props.cwd}
-              remote={remote?.web}
-              busy={busy}
-              message={message}
-              setMessage={setMessage}
-              onAct={act}
-              onOpenCommit={props.onOpenCommit}
-              onTag={props.onTag}
-            />
-          ) : null}
-        </div>
-      ))}
+        )
+      })}
       <div style={{ height: 60 }} />
     </div>
   )
@@ -887,6 +894,11 @@ function GraphCell(props: { row: GraphRow | undefined }) {
 function RefTag(props: { name: string; kind: string }) {
   const label = props.name.replace(/^origin\//, "origin/")
   return <span className="glp-ref" data-kind={props.kind} title={props.name}>{label}</span>
+}
+
+/** Only the HEAD decoration on the current commit is shown; stale detached HEAD markers are hidden. */
+function visibleRefs(commit: Commit) {
+  return commit.refs.filter((ref) => ref.kind !== "head" || ref.name === "HEAD")
 }
 
 function CommitDetail(props: {
@@ -921,7 +933,14 @@ function CommitDetail(props: {
       {details.isLoading ? <div className="glp-row"><Spinner /> {t("Loading…")}</div> : null}
       {details.data ? (
         <>
-          <div className="glp-md glp-wrap" style={{ fontSize: 12 }}>{details.data.body}</div>
+          <div className="glp-commit-message">
+            {visibleRefs(props.commit).length > 2 ? (
+              <div className="glp-commit-detail-refs">
+                {visibleRefs(props.commit).slice(2).map((ref) => <RefTag key={ref.name + ref.kind} name={ref.name} kind={ref.kind} />)}
+              </div>
+            ) : null}
+            <div className="glp-md glp-wrap" style={{ fontSize: 12 }}>{details.data.body}</div>
+          </div>
           <div className="glp-faint" style={{ fontSize: 11 }}>{details.data.author} &lt;{details.data.email}&gt;</div>
           <div className="glp-commit-files">
             {details.data.files.map((entry) => (
