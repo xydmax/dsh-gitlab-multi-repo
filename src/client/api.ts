@@ -48,7 +48,7 @@ export const api = {
   branches: (cwd: string) => rpc<Branch[]>("branches", { cwd }),
   log: (cwd: string, scope: "current" | "local" | "all", limit: number) => rpc<Commit[]>("log", { cwd, scope, limit }),
   show: (cwd: string, hash: string) => rpc<CommitDetails>("show", { cwd, hash }),
-  diff: (cwd: string, path: string, staged: boolean, untracked: boolean) => rpc<string>("diff", { cwd, path, staged, untracked }),
+  diff: (cwd: string, path: string, staged: boolean, untracked: boolean, commit?: string) => rpc<string>("diff", { cwd, path, staged, untracked, ...(commit ? { commit } : {}) }),
   mrs: (cwd: string, fresh = false) => rpc<MergeRequests>("mrs", { cwd, fresh }),
   branchMrs: (cwd: string, names: string[]) => rpc<MergeRequests>("branchMrs", { cwd, names, fresh: false }),
   mergedBranches: (cwd: string) => rpc<string[]>("mergedBranches", { cwd }),
@@ -74,7 +74,7 @@ export const keys = {
   branches: (cwd: string) => ["branches", cwd] as const,
   log: (cwd: string, scope: string) => ["log", cwd, scope] as const,
   show: (cwd: string, hash: string) => ["show", cwd, hash] as const,
-  diff: (cwd: string, path: string, staged: boolean, untracked: boolean) => ["diff", cwd, path, staged, untracked] as const,
+  diff: (cwd: string, path: string, staged: boolean, untracked: boolean, commit?: string) => ["diff", cwd, path, staged, untracked, commit ?? ""] as const,
   outgoing: (cwd: string) => ["outgoing", cwd] as const,
   merged: (cwd: string) => ["merged", cwd] as const,
   mrs: (cwd: string) => ["mrs", cwd] as const,
@@ -122,8 +122,8 @@ export function useCommit(cwd: string, hash: string | undefined) {
   return useQuery({ queryKey: keys.show(cwd, hash ?? ""), queryFn: () => api.show(cwd, hash ?? ""), enabled: !!cwd && !!hash, staleTime: Infinity })
 }
 
-export function useDiff(cwd: string, path: string, staged: boolean, untracked: boolean, enabled = true) {
-  return useQuery({ queryKey: keys.diff(cwd, path, staged, untracked), queryFn: () => api.diff(cwd, path, staged, untracked), enabled: !!cwd && enabled, staleTime: 2_000 })
+export function useDiff(cwd: string, path: string, staged: boolean, untracked: boolean, enabled = true, commit?: string) {
+  return useQuery({ queryKey: keys.diff(cwd, path, staged, untracked, commit), queryFn: () => api.diff(cwd, path, staged, untracked, commit), enabled: !!cwd && enabled, staleTime: 2_000 })
 }
 
 export function useMrs(cwd: string, enabled = true) {

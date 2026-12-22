@@ -345,7 +345,12 @@ export function createGit(deps: GitDeps) {
       return { unpushed, base: base?.name ?? null, ahead }
     },
 
-    diff: async ({ cwd, path, staged, untracked }: { cwd: string; path: string; staged: boolean; untracked: boolean }, signal?: AbortSignal) => {
+    diff: async ({ cwd, path, staged, untracked, commit }: { cwd: string; path: string; staged: boolean; untracked: boolean; commit?: string }, signal?: AbortSignal) => {
+      // A commit diff compares the commit against its first parent (or the
+      // empty tree for a root commit), never against the working tree.
+      if (commit) {
+        return git(cwd, ["-c", "core.quotePath=false", "show", "--format=", "--no-color", "--no-ext-diff", "--find-renames", "--first-parent", arg(commit), "--", pathspec(path)], signal)
+      }
       if (untracked) {
         const files = path.endsWith("/")
           ? (await git(cwd, ["ls-files", "--others", "--exclude-standard", "-z", "--", pathspec(path)], signal)).split("\0").filter(Boolean)

@@ -43,3 +43,35 @@ test("local-scope history ignores stale upstream refs instead of returning an em
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+test("a commit file diff compares against the commit's parent, not the working tree", async () => {
+  const root = mkdtempSync(join(tmpdir(), "dsh-commit-diff-test-"))
+  const repo = join(root, "repo")
+  try {
+    execFileSync("git", ["init", "-b", "main", repo], { stdio: "ignore" })
+    runGit(repo, ["config", "user.email", "diff-test@example.com"])
+    runGit(repo, ["config", "user.name", "Diff Test"])
+    writeFileSync(join(repo, "note.txt"), "before\n")
+    runGit(repo, ["add", "note.txt"])
+    runGit(repo, ["commit", "-m", "first"])
+    const parent = runGit(repo, ["rev-parse", "HEAD"])
+
+    writeFileSync(join(repo, "note.txt"), "after\n")
+    runGit(repo, ["commit", "-am", "second"])
+    const commit = runGit(repo, ["rev-parse", "HEAD"])
+    // Later working-tree change must not affect the committed diff.
+    writeFileSync(join(repo, "note.txt"), "working\n")
+
+    const git = createGit({ log: () => {}, emitChanged: () => {} })
+    const patch = await git.diff({ cwd: repo, path: "note.txt", staged: false, untracked: false, commit })
+    assert.match(patch, /-before/)
+    assert.match(patch, /\+after/)
+    assert.doesNotMatch(patch, /working/)
+
+    // Root commit: every file is shown as added.
+    const first = await git.diff({ cwd: repo, path: "note.txt", staged: false, untracked: false, commit: parent })
+    assert.match(first, /\+before/)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

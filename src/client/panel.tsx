@@ -267,7 +267,6 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
           onPullFrom={() => { setBranchOpen(false); setPullFromOpen(true) }}
           onRun={run}
           onDialog={setDialog}
-          onNewTag={() => openTag()}
           onMerge={setMergeMr}
           onCleanup={openCleanup}
           onRefresh={refresh}
@@ -408,7 +407,6 @@ function BranchBar(props: {
   onPullFrom: () => void
   onRun: (id: string, work: () => Promise<void>) => Promise<void>
   onDialog: (dialog: "createMr" | "newBranch" | "replies") => void
-  onNewTag: () => void
   onMerge: (mr: MergeRequest) => void
   onCleanup: () => void
   onRefresh: () => void
@@ -457,7 +455,6 @@ function BranchBar(props: {
   }, [mr?.state, linked, repo])
   const menu: MenuEntry[] = [
     { label: t("New branch"), icon: "plus", onSelect: () => props.onDialog("newBranch") },
-    { label: t("New tag…"), icon: "tag", disabled: !o.head, onSelect: props.onNewTag },
     { label: t("Create merge request"), icon: "mr", disabled: !o.branch || !o.remote, onSelect: () => props.onDialog("createMr") },
     { label: t("Force push"), icon: "cloud-upload", disabled: !o.branch || !!props.busy, onSelect: () => {
       if (!window.confirm(t("Force push {branch} with --force-with-lease? Commits it replaces are lost.", { branch: o.branch ?? "" }))) return
@@ -914,8 +911,8 @@ function CommitDetail(props: {
 }) {
   const details = useCommit(props.cwd, props.commit.hash)
   const [openFile, setOpenFile] = useState<string>()
-  const diff = useDiff(props.cwd, openFile ?? "", false, false, !!openFile)
   const file = details.data?.files.find((entry) => entry.path === openFile)
+  const diff = useDiff(props.cwd, openFile ?? "", false, false, !!openFile, props.commit.hash)
   return (
     <div className="glp-commit-detail">
       <div className="glp-commit-detail-actions">
@@ -944,14 +941,18 @@ function CommitDetail(props: {
           <div className="glp-faint" style={{ fontSize: 11 }}>{details.data.author} &lt;{details.data.email}&gt;</div>
           <div className="glp-commit-files">
             {details.data.files.map((entry) => (
-              <div key={entry.path} className="glp-commit-file" onClick={() => setOpenFile(openFile === entry.path ? undefined : entry.path)}>
-                <span className="glp-file-status" data-code={entry.status}>{entry.status}</span>
-                <span className="glp-ellipsis glp-mono" style={{ flex: 1 }}>{entry.path}</span>
-                <Icon name={openFile === entry.path ? "chevron-down" : "chevron-right"} size={10} />
+              <div key={entry.path}>
+                <div className="glp-commit-file" onClick={() => setOpenFile(openFile === entry.path ? undefined : entry.path)}>
+                  <span className="glp-file-status" data-code={entry.status}>{entry.status}</span>
+                  <span className="glp-ellipsis glp-mono" style={{ flex: 1 }}>{entry.path}</span>
+                  <Icon name={openFile === entry.path ? "chevron-down" : "chevron-right"} size={10} />
+                </div>
+                {openFile === entry.path ? (
+                  <DiffView patch={file ? diff.data : undefined} loading={diff.isLoading} error={diff.error ? errorText(diff.error) : undefined} maxHeight={300} emptyText={t("No diff")} />
+                ) : null}
               </div>
             ))}
           </div>
-          {openFile ? <DiffView patch={file ? diff.data : undefined} loading={diff.isLoading} error={diff.error ? errorText(diff.error) : undefined} maxHeight={300} emptyText={t("No diff")} /> : null}
         </>
       ) : null}
     </div>
@@ -1114,8 +1115,8 @@ export function CommitPage(props: { sha: string; cwd: string; onClose?: () => vo
   const details = useCommit(props.cwd, props.sha)
   const overview = useOverview(props.cwd)
   const [openFile, setOpenFile] = useState<string>()
-  const diff = useDiff(props.cwd, openFile ?? "", false, false, !!openFile)
   const data = details.data
+  const diff = useDiff(props.cwd, openFile ?? "", false, false, !!openFile, props.sha)
   const remote = overview.data?.remote?.web
   const action = async (work: () => Promise<unknown>, success: string) => {
     try {
@@ -1154,14 +1155,18 @@ export function CommitPage(props: { sha: string; cwd: string; onClose?: () => vo
             </div>
             <div className="glp-commit-files">
               {data.files.map((file) => (
-                <div key={file.path} className="glp-commit-file" onClick={() => setOpenFile(openFile === file.path ? undefined : file.path)}>
-                  <span className="glp-file-status" data-code={file.status}>{file.status}</span>
-                  <span className="glp-ellipsis glp-mono" style={{ flex: 1 }}>{file.path}</span>
-                  <Icon name={openFile === file.path ? "chevron-down" : "chevron-right"} size={10} />
+                <div key={file.path}>
+                  <div className="glp-commit-file" onClick={() => setOpenFile(openFile === file.path ? undefined : file.path)}>
+                    <span className="glp-file-status" data-code={file.status}>{file.status}</span>
+                    <span className="glp-ellipsis glp-mono" style={{ flex: 1 }}>{file.path}</span>
+                    <Icon name={openFile === file.path ? "chevron-down" : "chevron-right"} size={10} />
+                  </div>
+                  {openFile === file.path ? (
+                    <DiffView patch={diff.data} loading={diff.isLoading} error={diff.error ? errorText(diff.error) : undefined} maxHeight={520} />
+                  ) : null}
                 </div>
               ))}
             </div>
-            {openFile ? <DiffView patch={diff.data} loading={diff.isLoading} error={diff.error ? errorText(diff.error) : undefined} maxHeight={520} /> : null}
           </div>
         ) : null}
       </div>
