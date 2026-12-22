@@ -284,12 +284,23 @@ export function createGit(deps: GitDeps) {
       const refs = async (): Promise<string[]> => {
         if (scope === "current") return ["HEAD"]
         if (scope === "all") return ["--branches", "--remotes", "--tags", "HEAD"]
+        // A branch's configured upstream can point at a remote-tracking ref that
+        // no longer exists (for example after a pruned fetch). Never pass those
+        // stale names to `git log`: one missing ref makes git fail the whole
+        // history query, which would look like a repository with no commits.
+        const named = (await probe(cwd, ["for-each-ref", "--format=%(refname)", "refs/remotes"], signal))
+          .split("\n")
+          .filter(Boolean)
+        const existing = new Set(named)
         const upstreams = (await probe(cwd, ["for-each-ref", "--format=%(upstream)", "refs/heads"], signal))
           .split("\n")
-          .filter((ref, index, all) => ref.startsWith("refs/remotes/") && all.indexOf(ref) === index)
+          .filter((ref, index, all) => ref.startsWith("refs/remotes/")
+            && all.indexOf(ref) === index
+            && ref !== "refs/remotes" && ref !== "refs/remotes/"
+            && existing.has(ref))
         return ["--branches", "--tags", "HEAD", ...upstreams]
       }
-      return parseLog(await git(cwd, [...args, ...(await refs()), "--"], signal).catch(() => ""))
+      return parseLog(await git(cwd, [...args, ...(await refs()), "--"], signal))
     },
 
     show: async ({ cwd, hash }: { cwd: string; hash: string }, signal?: AbortSignal): Promise<CommitDetails> => {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { cleanupCandidates, type CleanupCandidate } from "../shared/cleanup"
 import { findRefs, issueFromBranch, mrFor } from "../shared/core"
-import { resolveRepositoryChoice } from "../shared/repository"
+import { repositoryCheckout, resolveRepositoryChoice } from "../shared/repository"
 import { layout, type GraphRow } from "../shared/graph"
 import type { Branch, Commit, FileChange, ItemKind, MergeRequest, Overview } from "../shared/types"
 import { api, errorText, getPrefs, keys, openSessionAt, queryClient, rpc, toast, updatePrefs, useAgent, useBranches, useCommit, useDiff, useInbox, useItem, useLog, useMrs, useOverview, usePrefs, useRepositories } from "./api"
@@ -33,8 +33,12 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
   const currentRepo = resolveRepositoryChoice(repositories.data, selection.selected)
   const hasChildRepository = repositories.data?.some((repo) => repo.kind === "child") ?? false
   // The Host inventory is the allow-list: only a listed, selectable checkout may receive Git reads or writes.
-  const repoCwd = selection.selected && currentRepo ? currentRepo.cwd : props.cwd
-  const canQuery = !selection.selected || !!currentRepo
+  // The chosen (or auto-selected first child) checkout is where Git runs. When
+  // the cwd is a non-Git workspace, the folder itself stays display-only.
+  const selectedCheckout = repositoryCheckout(currentRepo)
+  const hasCheckout = selectedCheckout !== undefined
+  const repoCwd = selectedCheckout ?? props.cwd
+  const canQuery = hasCheckout
   const overview = useOverview(repoCwd, { poll: 4_000, enabled: canQuery })
   const overviewData = canQuery ? overview.data : undefined
   const [page, setPage] = useState<MainPage | undefined>(props.params?.show)
@@ -103,7 +107,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
 
   const refreshRepositories = () => {
     void repositories.refetch()
-    if (selection.selected && canQuery) void queryClient.invalidateQueries({ queryKey: keys.overview(repoCwd), exact: true })
+    if (canQuery) void queryClient.invalidateQueries({ queryKey: keys.overview(repoCwd), exact: true })
   }
 
   const run = async (id: string, work: () => Promise<void>) => {
@@ -163,7 +167,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
     return (
       <Shell>
         <div className="glp-topbar">
-          <RepositorySwitcher key={`${key}:loading`} cwd={props.cwd} canSwitch={false} current={currentRepo} onSelect={selection.select} onRefresh={refreshRepositories} />
+          <RepositorySwitcher cwd={props.cwd} canSwitch={false} current={currentRepo} onSelect={selection.select} onRefresh={refreshRepositories} />
           <div className="glp-empty" data-inline style={{ padding: "4px 6px", gap: 6 }}><Spinner /><span>{selection.selected ? t("Checking submodule…") : t("Checking repository…")}</span></div>
         </div>
       </Shell>
@@ -173,7 +177,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
     return (
       <Shell>
         <div className="glp-topbar">
-          <RepositorySwitcher key={`${key}:recovery`} cwd={props.cwd} recovery canSwitch={!busy && !!currentRepo && canQuery} current={currentRepo} onSelect={(dir) => { selection.select(dir); setPage(undefined); if (!dir) void overview.refetch() }} onRefresh={refreshRepositories} />
+          <RepositorySwitcher cwd={props.cwd} recovery canSwitch={!busy && !!currentRepo} current={currentRepo} onSelect={(dir) => { selection.select(dir); setPage(undefined) }} onRefresh={refreshRepositories} />
         </div>
         <div className="glp-empty">
           <Icon name="warning" size={20} />
@@ -187,7 +191,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
     return (
       <Shell>
         <div className="glp-topbar">
-          <RepositorySwitcher key={`${key}:empty`} cwd={props.cwd} canSwitch={!busy && !!currentRepo && canQuery} current={currentRepo} onSelect={(dir) => { selection.select(dir); setPage(undefined); if (!dir) void overview.refetch() }} onRefresh={refreshRepositories} />
+          <RepositorySwitcher cwd={props.cwd} canSwitch={!busy && !!currentRepo} current={currentRepo} onSelect={(dir) => { selection.select(dir); setPage(undefined) }} onRefresh={refreshRepositories} />
         </div>
         <div className="glp-empty"><Icon name="branch" size={22} /><span>{selection.selected ? t("This repository is not available.") : currentRepo?.kind === "workspace" ? hasChildRepository ? t("Choose a Git repository from the selector above.") : t("No repositories found in this folder.") : t("Not a git repository")}</span></div>
       </Shell>
@@ -205,7 +209,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
   return (
     <div className="glp-root" data-glp="" data-glp-root>
       <div className="glp-topbar">
-        <RepositorySwitcher key={`${key}:ready`} cwd={props.cwd} canSwitch={!busy && !!currentRepo && canQuery} current={currentRepo} onSelect={(dir) => {
+        <RepositorySwitcher cwd={props.cwd} canSwitch={!busy && !!currentRepo} current={currentRepo} onSelect={(dir) => {
           if (dir !== selection.selected) setPage(undefined)
           selection.select(dir)
         }} onRefresh={refreshRepositories} />

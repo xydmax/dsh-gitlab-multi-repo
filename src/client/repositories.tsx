@@ -101,7 +101,10 @@ export function RepositorySwitcher(props: RepositorySwitcherProps) {
   const pick = (repo: RepositoryChoice) => {
     close(true)
     openedWithMouse.current = true
-    props.onSelect(sameRepositoryPath(repo.cwd, props.cwd) ? undefined : repo.cwd)
+    // Pass an explicit directory even for the session root: `undefined` means
+    // "automatic choice", which would pick the first nested checkout for a
+    // non-Git session folder and make switching back appear ignored.
+    props.onSelect(repo.kind === "workspace" || sameRepositoryPath(repo.cwd, props.cwd) ? props.cwd : repo.cwd)
   }
   const label = props.current?.name ?? (repositories.isLoading ? t("Loading repositories…") : t("Repository"))
   const workspaceInventory = repositories.data?.some((repo) => repo.kind === "workspace") ?? false
