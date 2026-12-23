@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
-import { checkState, diffStats, hunkAt, stateReason } from "../shared/core"
+import { checkState, diffStats, hunkAt, stateReason } from "../shared/core.ts"
 import type {
   ChangedFile,
   Check,
@@ -23,8 +23,8 @@ import type {
   SearchPage,
   Thread,
 } from "../shared/types"
-import { parseSearchQuery } from "../shared/core"
-import { run, type Log } from "./exec"
+import { parseSearchQuery } from "../shared/core.ts"
+import { run, type Log } from "./exec.ts"
 
 const META_TTL = 5 * 60_000
 const INBOX_TTL = 60_000
@@ -142,7 +142,10 @@ export function createGitLab(deps: GitLabDeps) {
     const args = ["api", "--hostname", remote.host, "-X", init.method ?? "GET", path]
     const query = Object.entries(init.query ?? {}).filter(([, value]) => value !== undefined && value !== "")
     query.forEach(([key, value]) => args.push("-f", `${key}=${String(value)}`))
-    if (init.body !== undefined) args.push("--input", "-")
+    // glab api --input - does not set Content-Type for JSON bodies. Without
+    // this header GitLab treats the body as form data and rejects writes such
+    // as creating a merge request with HTTP 400 "title is missing ...".
+    if (init.body !== undefined) args.push("--input", "-", "-H", "Content-Type: application/json")
     const text = await run("glab", args, homedir(), {
       signal: init.signal,
       input: init.body === undefined ? undefined : JSON.stringify(init.body),
@@ -151,6 +154,13 @@ export function createGitLab(deps: GitLabDeps) {
       const message = error instanceof Error ? error.message : String(error)
       if (/not found|not installed|ENOENT/i.test(message))
         throw new Error("GitLab is not configured: set GITLAB_TOKEN (or run `glab auth login`), or install the GitLab CLI.")
+      // glab forwards the API response in stderr. Keep the useful status and
+      // Retry-After readable instead of wrapping it as an opaque CLI failure.
+      const after = /(?:retry[- ]after|ratelimit[- ]reset)\s*["']?\s*[:=]\s*"?(\d+)/i.exec(message)
+      const seconds = after ? Number(after[1]) : undefined
+      if (/rate.?limit|too many requests|HTTP 429/i.test(message)) {
+        throw new Error(`GitLab API rate limit exceeded.${seconds === undefined ? "" : ` retry-after: ${seconds}`}`)
+      }
       throw new Error(message)
     })
     return { data: text.trim() ? JSON.parse(text) : null, headers: new Headers() }

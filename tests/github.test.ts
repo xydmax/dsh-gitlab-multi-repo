@@ -324,3 +324,36 @@ test("forge routes by the remembered remote and never sends GitHub calls to the 
   assert.ok(calls.includes("github:mrs"))
   assert.ok(!calls.includes("gitlab:mrs"))
 })
+
+test("GitHub rate-limit errors explain the token requirement and retry-after", async () => {
+  const originalFetch = globalThis.fetch
+  const r = remote()
+  const gh = adapter()
+  gh.rememberRemote(r)
+  let calls = 0
+  globalThis.fetch = (async () => {
+    calls++
+    if (calls === 1) {
+      return new Response(JSON.stringify({ message: "API rate limit exceeded" }), {
+        status: 403,
+        headers: {
+          "content-type": "application/json",
+          "x-ratelimit-remaining": "0",
+          "x-ratelimit-reset": String(Math.floor(Date.now() / 1000) + 2000),
+        },
+      })
+    }
+    return new Response(JSON.stringify({ number: 9, html_url: "https://github.com/acme/app/pull/9" }), {
+      status: 201,
+      headers: { "content-type": "application/json" },
+    })
+  }) as typeof fetch
+  try {
+    await assert.rejects(
+      () => gh.createMergeRequest({ repo: "acme/app", source: "feature/github", base: "main", title: "PR", body: "Body", draft: true, removeSource: false }),
+      /GitHub API rate limit exceeded.*GITHUB_TOKEN.*retry-after: (?:199\d|200\d)/,
+    )
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

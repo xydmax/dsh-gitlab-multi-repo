@@ -10,6 +10,20 @@ export function errorToast(error: unknown, title = "Error") {
   toast({ tone: "error", title: t(title), description: errorText(error) })
 }
 
+/** Turn the host's raw API error into something actionable while keeping the details. */
+export function rateLimitHint(error: unknown): string | undefined {
+  const text = errorText(error)
+  const wait = /retry[- ]after:?\s*(\d+)/i.exec(text)
+  const seconds = wait ? Number(wait[1]) : undefined
+  if (/GitHub API rate limit|api\.github\.com|GitHub:.*rate limit/i.test(text)) {
+    return t("GitHub anonymous API quota is exhausted. Configure GITHUB_TOKEN or GH_TOKEN (or run gh auth login), then restart DSH. {wait}", { wait: seconds ? ` (${t("retry after {seconds} seconds", { seconds })})` : "" })
+  }
+  if (/GitLab:.*rate limit|too many requests|HTTP 429/i.test(text)) {
+    return t("GitLab API is rate limited. Wait a bit or configure GITLAB_TOKEN, then retry. {wait}", { wait: seconds ? ` (${t("retry after {seconds} seconds", { seconds })})` : "" })
+  }
+  return undefined
+}
+
 export async function notify<T>(title: string, work: () => Promise<T>, success?: string): Promise<T | undefined> {
   try {
     const value = await work()
@@ -304,7 +318,7 @@ export function NewBranchDialog(props: { open: boolean; cwd: string; start?: str
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (props.open) {
-      setName(props.branch ?? "")
+      setName(props.branch ?? (props.start ? `branch/${props.start.slice(0, 7)}` : ""))
       setStart(props.start ?? "")
     }
   }, [props.open, props.branch, props.start])
@@ -476,6 +490,7 @@ export function CreateMrDialog(props: { open: boolean; cwd: string; branch: stri
                 props.onClose()
                 props.onDone()
               } catch (reason) {
+                setError(rateLimitHint(reason) ?? errorText(reason))
                 errorToast(reason)
               } finally {
                 setBusy(false)

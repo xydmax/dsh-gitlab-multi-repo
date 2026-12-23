@@ -519,11 +519,13 @@ export function Age(props: { date: string | number | undefined; title?: boolean 
 }
 
 export function Clamp(props: { children: ReactNode; lines?: number; id?: string; open?: boolean; onOpen?: (open: boolean) => void }) {
-  const [own, setOwn] = useState(false)
+  const [own, setOwn] = useState<boolean | undefined>(undefined)
   const [clamps, setClamps] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const lines = props.lines ?? 8
-  const open = props.open ?? own
+  // When no explicit open state was given (undefined), each block toggles itself; a defined value (true/false from
+  // "Fold all"/"Unfold all") takes precedence and stays until the user clicks this block's own toggle.
+  const open = props.open === undefined ? own : props.open
   useLayoutEffect(() => {
     const element = ref.current
     if (!element || lines <= 0) {

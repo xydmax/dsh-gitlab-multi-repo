@@ -54,6 +54,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
   const [dialog, setDialog] = useState<"newBranch" | "createMr" | "createIssue" | "newTag" | "cleanup" | "replies" | "settings" | undefined>()
   const [mergeMr, setMergeMr] = useState<MergeRequest>()
   const [tagTarget, setTagTarget] = useState<string>()
+  const [branchStart, setBranchStart] = useState<string>()
   const [busy, setBusy] = useState<string>()
   const [cleanup, setCleanup] = useState<CleanupCandidate[]>([])
   const [prompt, setPrompt] = useState<{ title: string; placeholder?: string; initial?: string; onSubmit: (value: string) => Promise<void> }>()
@@ -145,6 +146,11 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
   const openTag = (target?: string) => {
     setTagTarget(target)
     setDialog("newTag")
+  }
+
+  const openBranch = (start?: string) => {
+    setBranchStart(start ?? current?.head ?? undefined)
+    setDialog("newBranch")
   }
 
   const topItems: MenuEntry[] = [
@@ -278,7 +284,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
         {page === "activity" ? <ActivityView sessionId={props.sessionId} repo={current.remote?.path ?? ""} cwd={repoCwd} onOpenItem={openItem} /> : null}
         {page === "runs" && current.remote ? <RunsView repo={current.remote.path} branch={current.branch} cwd={repoCwd} /> : null}
         {!page && view === "changes" ? <ChangesView key={canQuery ? repoCwd : undefined} overview={current} cwd={repoCwd} onOpenItem={openItem} onPrompt={(input) => setPrompt(input)} /> : null}
-        {!page && view === "history" ? <HistoryView overview={current} cwd={repoCwd} onOpenItem={openItem} onOpenCommit={(sha) => current.remote && nav.openCommit({ repo: current.remote.path, sha })} onPrompt={(input) => setPrompt(input)} onTag={(sha) => openTag(sha)} /> : null}
+        {!page && view === "history" ? <HistoryView overview={current} cwd={repoCwd} onOpenItem={openItem} onOpenCommit={(sha) => current.remote && nav.openCommit({ repo: current.remote.path, sha })} onPrompt={(input) => setPrompt(input)} onTag={(sha) => openTag(sha)} onNewBranch={openBranch} /> : null}
         {!page && view === "mrs" && current.remote ? (
           <SearchView kind="mr" repo={current.remote.path} cwd={repoCwd} sessionId={props.sessionId} overview={current} onOpenItem={openItem} />
         ) : null}
@@ -291,7 +297,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
       <CreateIssueDialog open={canQuery && dialog === "createIssue"} cwd={repoCwd} onClose={() => setDialog(undefined)} onDone={refresh} />
       <CreateTagDialog open={canQuery && dialog === "newTag"} cwd={repoCwd} defaultTarget={tagTarget ?? current.head ?? "HEAD"} remote={current.remote?.name} onClose={() => setDialog(undefined)} onDone={refresh} />
       <MergeDialog open={canQuery && !!mergeMr} repo={current.remote?.path ?? ""} number={mergeMr?.number ?? 0} onClose={() => setMergeMr(undefined)} onDone={refresh} />
-      <NewBranchDialog open={canQuery && dialog === "newBranch"} cwd={repoCwd} start={current.defaultBranch ?? undefined} onClose={() => setDialog(undefined)} onDone={refresh} />
+      <NewBranchDialog open={canQuery && dialog === "newBranch"} cwd={repoCwd} start={branchStart ?? current.defaultBranch ?? undefined} onClose={() => setDialog(undefined)} onDone={refresh} />
       <CriticalCleanup open={canQuery && dialog === "cleanup"} candidates={cleanup} cwd={repoCwd} onClose={() => setDialog(undefined)} onDone={refresh} />
       <SavedRepliesDialog open={canQuery && dialog === "replies"} repo={current.remote?.path ?? ""} onClose={() => setDialog(undefined)} />
       <SettingsDialog open={dialog === "settings"} overview={current} onClose={() => setDialog(undefined)} />
@@ -306,7 +312,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
         onClose={() => { setBranchOpen(false); setPullFromOpen(false) }}
         onRefresh={refresh}
         onRun={run}
-        onNewBranch={() => { setBranchOpen(false); setDialog("newBranch") }}
+        onNewBranch={() => { setBranchOpen(false); openBranch() }}
         onCleanup={() => { setBranchOpen(false); openCleanup() }}
       />
       <PromptDialog open={!!prompt} title={prompt?.title ?? ""} placeholder={prompt?.placeholder} initial={prompt?.initial} onClose={() => setPrompt(undefined)} onSubmit={async (value) => { await prompt?.onSubmit(value) }} />
@@ -775,7 +781,7 @@ const ROW = 28
 const PAD = 8
 const LANE_COLORS = ["#4b5bd7", "#2f9e44", "#f76b15", "#e5484d", "#8e4ec6", "#12a594", "#ffb224", "#e93d82", "#3e63dd", "#46a758"]
 
-function HistoryView(props: { overview: Overview; cwd: string; onOpenItem: (kind: ItemKind, number: number) => void; onOpenCommit: (sha: string) => void; onPrompt: (input: any) => void; onTag: (sha: string) => void }) {
+function HistoryView(props: { overview: Overview; cwd: string; onOpenItem: (kind: ItemKind, number: number) => void; onOpenCommit: (sha: string) => void; onPrompt: (input: any) => void; onTag: (sha: string) => void; onNewBranch: (start: string) => void }) {
   const [scope, setScope] = useState<"current" | "local" | "all">(getPrefs().graphScope)
   const log = useLog(props.cwd, scope, 300)
   const rows = useMemo(() => layout((log.data ?? []).map((commit) => ({ hash: commit.hash, parents: commit.parents }))), [log.data])
@@ -855,6 +861,7 @@ function HistoryView(props: { overview: Overview; cwd: string; onOpenItem: (kind
                 onAct={act}
                 onOpenCommit={props.onOpenCommit}
                 onTag={props.onTag}
+                onNewBranch={props.onNewBranch}
               />
             ) : null}
           </div>
@@ -908,6 +915,7 @@ function CommitDetail(props: {
   onAct: (id: string, work: () => Promise<unknown>, success?: string) => Promise<void>
   onOpenCommit: (sha: string) => void
   onTag: (sha: string) => void
+  onNewBranch: (start: string) => void
 }) {
   const details = useCommit(props.cwd, props.commit.hash)
   const [openFile, setOpenFile] = useState<string>()
@@ -918,10 +926,7 @@ function CommitDetail(props: {
       <div className="glp-commit-detail-actions">
         <Button size="sm" variant="ghost" icon="copy" onClick={() => { copyText(props.commit.hash); toast({ tone: "success", title: t("Copied") }) }}>{t("Copy hash")}</Button>
         <Button size="sm" variant="ghost" icon="branch" onClick={() => void props.onAct("checkout", async () => { await rpc("checkout", { cwd: props.cwd, ref: props.commit.hash, track: null }); toast({ tone: "success", title: t("Checked out") }) })}>{t("Checkout")}</Button>
-        <Button size="sm" variant="ghost" icon="plus" onClick={() => {
-          const name = window.prompt(t("New branch from here"), `fix/${props.commit.hash.slice(0, 7)}`)
-          if (name) void props.onAct("branch", async () => { await rpc("createBranch", { cwd: props.cwd, name, start: props.commit.hash, checkout: true }); toast({ tone: "success", title: t("Branch created") }) })
-        }}>{t("New branch from here")}</Button>
+        <Button size="sm" variant="ghost" icon="plus" onClick={() => props.onNewBranch(props.commit.hash)}>{t("New branch from here")}</Button>
         <Button size="sm" variant="ghost" icon="tag" onClick={() => props.onTag(props.commit.hash)}>{t("Tag this commit…")}</Button>
         <Button size="sm" variant="ghost" onClick={() => void props.onAct("cherry", async () => { await rpc("cherryPick", { cwd: props.cwd, hash: props.commit.hash }); toast({ tone: "success", title: t("Cherry-picked") }) })}>{t("Cherry-pick")}</Button>
         <Button size="sm" variant="ghost" onClick={() => void props.onAct("revert", async () => { await rpc("revert", { cwd: props.cwd, hash: props.commit.hash }); toast({ tone: "success", title: t("Reverted") }) })}>{t("Revert")}</Button>
@@ -1115,6 +1120,7 @@ export function CommitPage(props: { sha: string; cwd: string; onClose?: () => vo
   const details = useCommit(props.cwd, props.sha)
   const overview = useOverview(props.cwd)
   const [openFile, setOpenFile] = useState<string>()
+  const [branchDialogOpen, setBranchDialogOpen] = useState(false)
   const data = details.data
   const diff = useDiff(props.cwd, openFile ?? "", false, false, !!openFile, props.sha)
   const remote = overview.data?.remote?.web
@@ -1123,6 +1129,7 @@ export function CommitPage(props: { sha: string; cwd: string; onClose?: () => vo
       await work()
       toast({ tone: "success", title: t(success) })
       void queryClient.invalidateQueries({ queryKey: ["overview", props.cwd] })
+      void queryClient.invalidateQueries({ queryKey: ["branches", props.cwd] })
     } catch (error) {
       errorToast(error)
     }
@@ -1146,10 +1153,7 @@ export function CommitPage(props: { sha: string; cwd: string; onClose?: () => vo
             <div className="glp-md glp-wrap" style={{ whiteSpace: "pre-wrap" }}>{data.body}</div>
             <div className="glp-faint" style={{ fontSize: 11 }}>{data.author} &lt;{data.email}&gt; · {new Date(data.date * 1000).toLocaleString()}</div>
             <div className="glp-item-actions">
-              <Button size="sm" variant="ghost" onClick={() => {
-                const name = window.prompt(t("New branch from here"), `fix/${props.sha.slice(0, 7)}`)
-                if (name) void action(() => rpc("createBranch", { cwd: props.cwd, name, start: props.sha, checkout: true }), "Branch created")
-              }}>{t("New branch from here")}</Button>
+              <Button size="sm" variant="ghost" onClick={() => setBranchDialogOpen(true)}>{t("New branch from here")}</Button>
               <Button size="sm" variant="ghost" onClick={() => void action(() => rpc("cherryPick", { cwd: props.cwd, hash: props.sha }), "Cherry-picked")}>{t("Cherry-pick")}</Button>
               <Button size="sm" variant="ghost" onClick={() => void action(() => rpc("revert", { cwd: props.cwd, hash: props.sha }), "Reverted")}>{t("Revert")}</Button>
             </div>
@@ -1170,6 +1174,10 @@ export function CommitPage(props: { sha: string; cwd: string; onClose?: () => vo
           </div>
         ) : null}
       </div>
+      <NewBranchDialog open={branchDialogOpen} cwd={props.cwd} start={props.sha} onClose={() => setBranchDialogOpen(false)} onDone={() => {
+        setBranchDialogOpen(false)
+        void queryClient.invalidateQueries({ queryKey: ["overview", props.cwd] })
+      }} />
     </div>
   )
 }
