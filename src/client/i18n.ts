@@ -633,6 +633,9 @@ const ZH: Record<string, string> = {
   "Tag {name} created": "标签 {name} 已创建",
   "Tag {name} created and pushed": "标签 {name} 已创建并推送",
   "Tag created locally, but push failed": "标签已在本地创建，但推送失败",
+  "GitHub anonymous API quota is exhausted. Configure GITHUB_TOKEN or GH_TOKEN (or run gh auth login), then restart DSH. {wait}": "GitHub 匿名 API 配额已用尽。请配置 GITHUB_TOKEN 或 GH_TOKEN（或在宿主机运行 gh auth login），然后重启 DSH。{wait}",
+  "GitLab API is rate limited. Wait a bit or configure GITLAB_TOKEN, then retry. {wait}": "GitLab API 请求被限流。请稍后重试，或配置 GITLAB_TOKEN。{wait}",
+  "retry after {seconds} seconds": "约 {seconds} 秒后可重试",
 }
 
 /**

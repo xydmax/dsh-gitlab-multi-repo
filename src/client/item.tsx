@@ -577,7 +577,7 @@ function FilesView(props: { repo: string; number: number; item: Item; draft: Dra
         <span className="glp-faint" style={{ fontSize: 11 }}>{files.data?.length ?? 0} {t("files changed")}</span>
         <span className="glp-spacer" />
         <Button size="sm" variant="ghost" onClick={() => setCollapsed(collapsed.size > 0 ? new Set() : new Set((files.data ?? []).map((file) => file.path)))}>
-          {collapsed.size > 0 ? t("Expand all") : t("Collapse all")}
+          {collapsed.size === 0 ? t("Expand all") : t("Collapse all")}
         </Button>
       </div>
       {draft ? <ReviewBar repo={props.repo} number={props.number} item={props.item} draft={draft} onDone={props.onRefresh} /> : null}
