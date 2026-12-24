@@ -29,6 +29,14 @@ const ITEM_KIND = "gitlab-multi-repo-item"
 const RUN_KIND = "gitlab-multi-repo-run"
 const COMMIT_KIND = "gitlab-multi-repo-commit"
 
+/**
+ * The start-page card glyph: the host contract takes a component with an
+ * optional size, and a card without one renders a blank icon cell (DSH's own
+ * start page and side-panel replacements such as dsh-better-sidebar both
+ * consume this field).
+ */
+const WorkbenchIcon = (props: { size?: number }) => <Icon name="branch" size={props.size ?? 16} />
+
 /** What a remembered tab opened, so a second open of the same content reveals it instead of adding a tab. */
 function contentKey(params: PanelParams | undefined): string | undefined {
   if (!params) return undefined
@@ -110,7 +118,7 @@ export function apply(ctx: Ctx) {
           kind: MAIN_KIND,
           keepMounted: true,
           title: () => t("Git Multi-Repo Workbench"),
-          guide: [{ id: "open", order: 46, title: () => t("Git Multi-Repo Workbench"), description: () => t("Git, pull requests, issues and Actions") }],
+          guide: [{ id: "open", order: 46, title: () => t("Git Multi-Repo Workbench"), description: () => t("Git, pull requests, issues and Actions"), icon: WorkbenchIcon }],
         }),
         ctx.sidebarRightTabs.register({ id: ITEM_ID, kind: ITEM_KIND, multiple: true, keepMounted: true, title: () => t("Git Multi-Repo Workbench") }),
         ctx.sidebarRightTabs.register({ id: RUN_ID, kind: RUN_KIND, multiple: true, title: () => t("Pipelines") }),
