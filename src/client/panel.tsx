@@ -10,6 +10,7 @@ import { DiffView } from "./diff"
 import { itemSigil, setForge, t, useForge } from "./i18n"
 import { nav, type MainPage, type MainParams } from "./nav"
 import { setCurrentRepo } from "./mentions"
+import { repoChoiceFor, rememberRepoChoice } from "./repo-choice"
 import { SearchView } from "./search"
 import { ActivityView } from "./activity"
 import { InboxView } from "./inbox"
@@ -18,7 +19,8 @@ import { RepositorySwitcher } from "./repositories"
 import { Age, Button, CheckDot, Empty, Icon, IconButton, Menu, Modal, Pill, Segmented, Spinner, StateIcon,  copyText, type MenuEntry } from "./ui"
 
 export function MainPanel(props: { sessionId: string; cwd: string; params?: MainParams }) {
-  // Remounts for another session/cwd automatically reset the selected checkout without a render-time effect.
+  // Remounts for another session/cwd reset transient state without a render-time
+  // effect; the repository choice itself is restored from memory below.
   return <PanelBody key={JSON.stringify([props.sessionId, props.cwd])} {...props} />
 }
 
@@ -26,9 +28,15 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
   useForge()
   const [prefs] = usePrefs()
   const key = JSON.stringify([props.sessionId, props.cwd])
-  const [choice, setChoice] = useState<{ key: string; cwd?: string }>()
+  const [choice, setChoice] = useState<{ key: string; cwd?: string }>(() => ({ key, cwd: repoChoiceFor(key) }))
   const selected = choice?.key === key ? choice.cwd : undefined
-  const selection = { selected, select: (directory: string | undefined) => setChoice({ key, cwd: directory }) }
+  const selection = {
+    selected,
+    select: (directory: string | undefined) => {
+      setChoice({ key, cwd: directory })
+      rememberRepoChoice(key, directory)
+    },
+  }
   const repositories = useRepositories(props.cwd)
   const currentRepo = resolveRepositoryChoice(repositories.data, selection.selected)
   const hasChildRepository = repositories.data?.some((repo) => repo.kind === "child") ?? false
