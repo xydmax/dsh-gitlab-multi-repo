@@ -5,7 +5,7 @@ import { repositoryCheckout, resolveRepositoryChoice } from "../shared/repositor
 import { layout, type GraphRow } from "../shared/graph"
 import type { Branch, Commit, FileChange, ItemKind, MergeRequest, Overview } from "../shared/types"
 import { api, errorText, getPrefs, keys, openSessionAt, queryClient, rpc, toast, updatePrefs, useAgent, useBranches, useCommit, useDiff, useInbox, useItem, useLog, useMrs, useOverview, usePrefs, useRepositories } from "./api"
-import { CleanupDialog, CreateIssueDialog, CreateMrDialog, CreateTagDialog, MergeDialog, NewBranchDialog, PromptDialog, SavedRepliesDialog, finishBranch, finishWorktree, openExternal, errorToast } from "./actions"
+import { CleanupDialog, CreateIssueDialog, CreateMrDialog, CreateTagDialog, MergeDialog, NewBranchDialog, PromptDialog, SavedRepliesDialog, authHint, finishBranch, finishWorktree, openExternal, errorToast } from "./actions"
 import { DiffView } from "./diff"
 import { itemSigil, setForge, t, useForge } from "./i18n"
 import { nav, type MainPage, type MainParams } from "./nav"
@@ -188,6 +188,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
     )
   }
   if (overview.error) {
+    const hint = authHint(overview.error)
     return (
       <Shell>
         <div className="glp-topbar">
@@ -195,7 +196,10 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
         </div>
         <div className="glp-empty">
           <Icon name="warning" size={20} />
-          <span>{errorText(overview.error)}</span>
+          <span>
+            {errorText(overview.error)}
+            {hint ? <div className="glp-faint" style={{ marginTop: 4 }}>{hint}</div> : null}
+          </span>
           <Button size="sm" onClick={refresh}>{t("Retry")}</Button>
         </div>
       </Shell>

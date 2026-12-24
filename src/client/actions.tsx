@@ -24,6 +24,18 @@ export function rateLimitHint(error: unknown): string | undefined {
   return undefined
 }
 
+/** Turn credential failures into the configuration step the user is missing. */
+export function authHint(error: unknown): string | undefined {
+  const text = errorText(error)
+  if (/GitLab rejected the token/i.test(text)) {
+    return t("GitLab needs a personal access token with api scope. Set GITLAB_TOKEN (or run `glab auth login` on the host), then restart DSH.")
+  }
+  if (/GitHub rejected the token/i.test(text)) {
+    return t("GitHub needs a token for this. Set GITHUB_TOKEN or GH_TOKEN (or run `gh auth login` on the host), then restart DSH.")
+  }
+  return undefined
+}
+
 export async function notify<T>(title: string, work: () => Promise<T>, success?: string): Promise<T | undefined> {
   try {
     const value = await work()
@@ -490,7 +502,7 @@ export function CreateMrDialog(props: { open: boolean; cwd: string; branch: stri
                 props.onClose()
                 props.onDone()
               } catch (reason) {
-                setError(rateLimitHint(reason) ?? errorText(reason))
+                setError(authHint(reason) ?? rateLimitHint(reason) ?? errorText(reason))
                 errorToast(reason)
               } finally {
                 setBusy(false)

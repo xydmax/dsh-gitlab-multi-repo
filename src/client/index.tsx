@@ -6,7 +6,7 @@ import { errorText, queryClient, setPluginCtx, startEvents, stopEvents, toast, u
 import { ComposerPill, HeaderChip } from "./chip"
 import { RunPage } from "./ci"
 import { installMentions, setCurrentRepo } from "./mentions"
-import { itemSigil, t, useForge, useLanguage } from "./i18n"
+import { itemSigil, t, tn, useForge, useLanguage } from "./i18n"
 import { nav, type CommitParams, type ItemParams, type MainParams, type PanelParams, type RunParams } from "./nav"
 import { forgetTab, paramsForTab, rememberTab } from "./tabs"
 import { CommitPage, MainPanel } from "./panel"
@@ -323,25 +323,24 @@ function MissingCwd() {
 
 function SettingsCard(_props: any) {
   const [open, setOpen] = useState(false)
-  const forge = useForge()
-  const github = forge === "github"
   return (
     <div data-glp="" style={{ border: "0.5px solid var(--dsw-alias-border-l2, rgba(0,0,0,0.11))", borderRadius: 10, padding: 12, display: "flex", flexDirection: "column", gap: 6 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <Icon name={github ? "github" : "gitlab"} size={14} />
-        <strong style={{ flex: 1 }}>{github ? "GitHub panel" : "GitLab panel"}</strong>
+        <Icon name="github" size={14} />
+        <Icon name="gitlab" size={14} />
+        <strong style={{ flex: 1 }}>{tn("GitHub / GitLab panel")}</strong>
         <Button size="sm" variant="ghost" onClick={() => setOpen((value) => !value)}>{open ? t("Show less") : t("Show more")}</Button>
       </div>
       <div style={{ fontSize: 11.5, color: "var(--dsw-alias-label-secondary, #60646c)" }}>
-        {t("A Git and GitLab side panel: branch changes, commit graph, merge requests, issues, pipelines, reviews and agent actions.")}
+        {tn("A Git and GitHub/GitLab side panel: branch changes, commit graph, pull requests, merge requests, issues, pipelines, reviews and agent actions.")}
       </div>
       {open ? (
         <div style={{ fontSize: 11.5, color: "var(--dsw-alias-label-secondary, #60646c)", display: "flex", flexDirection: "column", gap: 4 }}>
-          <div>{github
-            ? t("The host needs git. For GitHub data, set GITHUB_TOKEN or GH_TOKEN (or run gh auth login on the host).")
-            : t("The host needs git. For GitLab data, set GITLAB_TOKEN to a personal access token with api scope, or run glab auth login on the host.")}</div>
-          <div>{t("Open it from the right sidebar’s + guide, the session header chip, or /gitlab-multi-repo.")}</div>
-          <div><Button size="sm" onClick={() => nav.openMain()}>{t("Open GitLab panel")}</Button></div>
+          <div>{tn("The host needs git.")}</div>
+          <div>{tn("GitHub data: set GITHUB_TOKEN or GH_TOKEN (or run gh auth login on the host).")}</div>
+          <div>{tn("GitLab data: set GITLAB_TOKEN to a personal access token with api scope, or run glab auth login on the host.")}</div>
+          <div>{tn("Open it from the right sidebar’s + guide, the session header chip, or /gitlab-multi-repo.")}</div>
+          <div><Button size="sm" onClick={() => nav.openMain()}>{tn("Open Git Multi-Repo Workbench")}</Button></div>
         </div>
       ) : null}
     </div>

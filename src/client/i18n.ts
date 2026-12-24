@@ -501,8 +501,11 @@ const ZH: Record<string, string> = {
   "No item selected.": "未选择条目。",
   "No pipeline selected.": "未选择流水线。",
   "No commit selected.": "未选择提交。",
-  "A Git and GitLab side panel: branch changes, commit graph, merge requests, issues, pipelines, reviews and agent actions.": "Git 与 GitLab 侧边面板：分支变更、提交图、合并请求、议题、流水线、评审与 Agent 操作。",
-  "The host needs git. For GitLab data, set GITLAB_TOKEN to a personal access token with api scope, or run glab auth login on the host.": "宿主机需要 git。若要获取 GitLab 数据，请把 GITLAB_TOKEN 设为具有 api 权限的个人访问令牌，或在宿主机上执行 glab auth login。",
+  "A Git and GitHub/GitLab side panel: branch changes, commit graph, pull requests, merge requests, issues, pipelines, reviews and agent actions.": "Git 与 GitHub/GitLab 侧边面板：分支变更、提交图、拉取/合并请求、议题、流水线、评审与 Agent 操作。",
+  "GitHub / GitLab panel": "GitHub / GitLab 面板",
+  "The host needs git.": "宿主机需要 git。",
+  "GitHub data: set GITHUB_TOKEN or GH_TOKEN (or run gh auth login on the host).": "GitHub 数据请设置 GITHUB_TOKEN 或 GH_TOKEN（或在宿主机运行 gh auth login）。",
+  "GitLab data: set GITLAB_TOKEN to a personal access token with api scope, or run glab auth login on the host.": "GitLab 数据请把 GITLAB_TOKEN 设为具有 api 权限的个人访问令牌，或在宿主机执行 glab auth login。",
   "Open it from the right sidebar’s + guide, the session header chip, ⌘⇧G, or /gitlab.": "可从右侧边栏的 + 引导、会话头标签、⌘⇧G 或 /gitlab 打开。",
 
   "Reopened": "已重新打开",
@@ -612,7 +615,6 @@ const ZH: Record<string, string> = {
   "GitHub data is available through GITHUB_TOKEN, GH_TOKEN, or gh auth login.": "GitHub 数据可通过 GITHUB_TOKEN、GH_TOKEN 或 gh auth login 获取。",
   "The panel needs git on the host. GitHub data uses GITHUB_TOKEN (or GH_TOKEN) or gh auth login.": "面板需要宿主机上有 git。GitHub 数据使用 GITHUB_TOKEN（或 GH_TOKEN）或 gh auth login。",
   "GitHub App or Actions logs may need additional token permissions.": "某些 GitHub 操作或日志可能需要额外的令牌权限。",
-  "The host needs git. For GitHub data, set GITHUB_TOKEN or GH_TOKEN (or run gh auth login on the host).": "宿主机需要 git。GitHub 数据请设置 GITHUB_TOKEN 或 GH_TOKEN（或在宿主机运行 gh auth login）。",
   "No workflow runs": "没有 Actions 运行记录",
   "No workflow runs for this pull request.": "该拉取请求没有 Actions 运行记录。",
   "Branch is behind": "分支落后于目标分支",
@@ -636,6 +638,8 @@ const ZH: Record<string, string> = {
   "GitHub anonymous API quota is exhausted. Configure GITHUB_TOKEN or GH_TOKEN (or run gh auth login), then restart DSH. {wait}": "GitHub 匿名 API 配额已用尽。请配置 GITHUB_TOKEN 或 GH_TOKEN（或在宿主机运行 gh auth login），然后重启 DSH。{wait}",
   "GitLab API is rate limited. Wait a bit or configure GITLAB_TOKEN, then retry. {wait}": "GitLab API 请求被限流。请稍后重试，或配置 GITLAB_TOKEN。{wait}",
   "retry after {seconds} seconds": "约 {seconds} 秒后可重试",
+  "GitLab needs a personal access token with api scope. Set GITLAB_TOKEN (or run `glab auth login` on the host), then restart DSH.": "GitLab 需要具有 api 权限的个人访问令牌。请设置 GITLAB_TOKEN（或在宿主机执行 glab auth login），然后重启 DSH。",
+  "GitHub needs a token for this. Set GITHUB_TOKEN or GH_TOKEN (or run `gh auth login` on the host), then restart DSH.": "此操作需要 GitHub 令牌。请设置 GITHUB_TOKEN 或 GH_TOKEN（或在宿主机执行 gh auth login），然后重启 DSH。",
 }
 
 /**
@@ -664,6 +668,17 @@ function forgeText(value: string): string {
 
 export function t(text: string, params?: Record<string, unknown>) {
   const value = forgeText(current === "zh" ? ZH[text] ?? text : text)
+  if (!params) return value
+  return value.replace(/\{(\w+)\}/g, (_, key: string) => String(params[key] ?? ""))
+}
+
+/**
+ * Translation without the forge rebranding, for surfaces that serve both forges
+ * at once (the settings card names both GitHub and GitLab login paths and must
+ * not have GitLab rewritten to GitHub).
+ */
+export function tn(text: string, params?: Record<string, unknown>) {
+  const value = current === "zh" ? ZH[text] ?? text : text
   if (!params) return value
   return value.replace(/\{(\w+)\}/g, (_, key: string) => String(params[key] ?? ""))
 }

@@ -154,6 +154,10 @@ export function createGitLab(deps: GitLabDeps) {
       const message = error instanceof Error ? error.message : String(error)
       if (/not found|not installed|ENOENT/i.test(message))
         throw new Error("GitLab is not configured: set GITLAB_TOKEN (or run `glab auth login`), or install the GitLab CLI.")
+      // glab prints only "Unauthenticated." when no token is stored, which would
+      // reach the panel verbatim; route it to the same actionable text as a 401.
+      if (/unauthenticated|\b401\b|invalid (?:access |oauth )?token|bad credentials/i.test(message))
+        throw new Error("GitLab rejected the token. Set GITLAB_TOKEN (a personal access token with api scope) or run `glab auth login`.")
       // glab forwards the API response in stderr. Keep the useful status and
       // Retry-After readable instead of wrapping it as an opaque CLI failure.
       const after = /(?:retry[- ]after|ratelimit[- ]reset)\s*["']?\s*[:=]\s*"?(\d+)/i.exec(message)
