@@ -71,8 +71,8 @@ dsh web --patch /absolute/path/to/dsh-gitlab-multi-repo/cordis.patch.yml
 - DSH `0.3.0-rc.2`（`engines.dsh` 范围为 `>=0.3.0-rc.2 <0.4.0`）
 - 构建需要 Node.js 22+
 - `git` 在宿主机的 `PATH` 中
-- GitLab：`GITLAB_TOKEN`（推荐）或 `glab` 已登录。自托管 GitLab 用
-  `GITLAB_API_BASE`/`GITLAB_URL` 指定地址。
+- GitLab：`glab` 已登录（推荐，见下文「多 GitLab 实例」）或 `GITLAB_TOKEN`。自托管 GitLab
+  按仓库 remote 自动识别，`GITLAB_API_BASE`/`GITLAB_URL` 仅在 remote 无法解析时兜底。
 
 ---
 
@@ -96,6 +96,19 @@ dsh web --patch /absolute/path/to/dsh-gitlab-multi-repo/cordis.patch.yml
 
 GitLab Token 解析顺序：插件 config → `tokenEnv` → `GITLAB_TOKEN` → `GITLAB_PRIVATE_TOKEN` →
 `GLAB_TOKEN` → `glab-cli/config.yml`。没有 Token 时会尝试调用 `glab api`（需要 glab 已登录）。
+
+**多 GitLab 实例（gitlab.com、自建等）可同时使用，无需手动切换**：面板按每个仓库自己的
+remote 自动确定 GitLab 实例和 API 地址，自建 GitLab 开箱即用，`host`/`apiBase` 仅在
+remote 无法解析时兜底。凭据按目标主机逐个解析，推荐对每个实例各登录一次 glab：
+
+```bash
+glab auth login --hostname gitlab.com
+glab auth login --hostname gitlab.example.com   # 自建实例，换成你的地址
+```
+
+之后哪个仓库的 remote 指向哪个实例，面板就用该实例自己的 token；多个实例的仓库可同时使用。
+注意：环境变量 `GITLAB_TOKEN` 在解析顺序中优先于 glab，且**对所有主机生效**——多实例场景
+请勿设置它（否则所有实例都拿同一个 token，其他实例会 401），只在上面的按主机登录里配置。
 
 GitHub Token 解析顺序：插件 config → `tokenEnv` → `GITHUB_TOKEN` → `GH_TOKEN` → `gh auth token`。
 公开 GitHub 仓库可以匿名只读；评论、评审、合并、重跑等写操作需要 Token。匿名请求受共享 IP 的
