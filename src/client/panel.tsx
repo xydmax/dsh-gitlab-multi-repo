@@ -7,7 +7,9 @@ import type { Branch, Commit, FileChange, ItemKind, MergeRequest, Overview } fro
 import { api, errorText, getPrefs, keys, openSessionAt, queryClient, rpc, toast, updatePrefs, useAgent, useBranches, useCommit, useDiff, useInbox, useItem, useLog, useMrs, useOverview, usePrefs, useRepositories } from "./api"
 import { CleanupDialog, CreateIssueDialog, CreateMrDialog, CreateTagDialog, MergeDialog, NewBranchDialog, PromptDialog, SavedRepliesDialog, authHint, finishBranch, finishWorktree, openExternal, errorToast } from "./actions"
 import { DiffView } from "./diff"
-import { itemSigil, setForge, t, useForge } from "./i18n"
+import { itemSigil, modKeyLabel, setForge, t, useForge } from "./i18n"
+import { AccountsPanel } from "./accounts"
+import { confirmDialog } from "./confirm"
 import { nav, type MainPage, type MainParams } from "./nav"
 import { setCurrentRepo } from "./mentions"
 import { repoChoiceFor, rememberRepoChoice } from "./repo-choice"
@@ -248,7 +250,6 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
             <IconButton icon="checklist" label={t("Activity")} pressed={page === "activity"} onClick={() => setPage(page === "activity" ? undefined : "activity")} />
             {proposed > 0 ? <span className="glp-count-badge" data-tone="warn">{proposed > 99 ? "99+" : proposed}</span> : null}
           </span>
-          <IconButton icon="refresh" label={t("Fetch all")} pressed={busy === "fetch"} disabled={!!busy || !canQuery} onClick={() => void run("fetch", async () => { await rpc("fetch", { cwd: repoCwd }); refresh() })} />
           {current.remote ? (
             <span className="glp-bell">
               <IconButton icon="bell" label={t("Inbox")} pressed={page === "inbox"} onClick={() => setPage(page === "inbox" ? undefined : "inbox")} />
@@ -392,6 +393,9 @@ export function SettingsDialog(props: { open: boolean; overview: Overview; onClo
         </div>
       </div>
       <div className="glp-settings-card" style={{ margin: 0 }}>
+        <AccountsPanel />
+      </div>
+      <div className="glp-settings-card" style={{ margin: 0 }}>
         <div className="glp-row"><strong style={{ flex: 1 }}>{t("Appearance")}</strong></div>
         <label className="glp-row"><span style={{ flex: 1 }}>{t("Header chip")}</span><input type="checkbox" checked={prefs.headerChip} onChange={(event) => setPrefs((draft) => { draft.headerChip = event.target.checked })} /></label>
         <label className="glp-row"><span style={{ flex: 1 }}>{t("Compact rows")}</span><input type="checkbox" checked={prefs.compactRows} onChange={(event) => setPrefs((draft) => { draft.compactRows = event.target.checked })} /></label>
@@ -474,8 +478,8 @@ function BranchBar(props: {
   const menu: MenuEntry[] = [
     { label: t("New branch"), icon: "plus", onSelect: () => props.onDialog("newBranch") },
     { label: t("Create merge request"), icon: "mr", disabled: !o.branch || !o.remote, onSelect: () => props.onDialog("createMr") },
-    { label: t("Force push"), icon: "cloud-upload", disabled: !o.branch || !!props.busy, onSelect: () => {
-      if (!window.confirm(t("Force push {branch} with --force-with-lease? Commits it replaces are lost.", { branch: o.branch ?? "" }))) return
+    { label: t("Force push"), icon: "cloud-upload", disabled: !o.branch || !!props.busy, onSelect: async () => {
+      if (!(await confirmDialog({ title: t("Force push"), description: t("Force push {branch} with --force-with-lease? Commits it replaces are lost.", { branch: o.branch ?? "" }), confirm: t("Force push"), danger: true }))) return
       void props.onRun("push", async () => { await rpc("push", { cwd: props.cwd, force: true }) })
     } },
     { type: "separator" },
@@ -497,24 +501,24 @@ function BranchBar(props: {
         <Button size="sm" icon="download" title={t("Pull from…")} disabled={!!props.busy} onClick={props.onPullFrom}>{t("Pull from…")}</Button>
         {o.upstream || !o.branch ? (
           <>
-            <button type="button" className="glp-icon-btn" title={t("Pull")} disabled={!!props.busy || !o.upstream} onClick={() => void props.onRun("pull", async () => { await rpc("pull", { cwd: props.cwd }) })}>
-              <span className="glp-ahead-behind" data-active={o.behind > 0 ? "" : undefined}><Icon name="download" size={13} />{o.behind}</span>
+            <button type="button" className="glp-icon-btn" title={t("Pull")} aria-label={`${t("Pull")} ${o.behind}`} disabled={!!props.busy || !o.upstream} onClick={() => void props.onRun("pull", async () => { await rpc("pull", { cwd: props.cwd }) })}>
+              <span className="glp-ahead-behind" data-active={o.behind > 0 ? "" : undefined}>{props.busy === "pull" ? <span className="glp-spinner" style={{ width: 11, height: 11, borderWidth: 1.5 }} /> : <Icon name="download" size={13} />}{o.behind}</span>
             </button>
-            <button type="button" className="glp-icon-btn" title={t("Push")} disabled={!!props.busy} onClick={() => void props.onRun("push", async () => { await rpc("push", { cwd: props.cwd, force: false }) })}>
-              <span className="glp-ahead-behind" data-active={o.ahead > 0 ? "" : undefined}><Icon name="upload" size={13} />{o.ahead}</span>
+            <button type="button" className="glp-icon-btn" title={t("Push")} aria-label={`${t("Push")} ${o.ahead}`} disabled={!!props.busy} onClick={() => void props.onRun("push", async () => { await rpc("push", { cwd: props.cwd, force: false }) })}>
+              <span className="glp-ahead-behind" data-active={o.ahead > 0 ? "" : undefined}>{props.busy === "push" ? <span className="glp-spinner" style={{ width: 11, height: 11, borderWidth: 1.5 }} /> : <Icon name="upload" size={13} />}{o.ahead}</span>
             </button>
           </>
         ) : (
-          <Button size="sm" icon="upload" disabled={!!props.busy} onClick={() => void props.onRun("push", async () => { await rpc("push", { cwd: props.cwd, force: false }) })}>{t("Publish")}</Button>
+          <Button size="sm" icon="upload" busy={props.busy === "push"} disabled={!!props.busy} onClick={() => void props.onRun("push", async () => { await rpc("push", { cwd: props.cwd, force: false }) })}>{t("Publish")}</Button>
         )}
-        <IconButton icon="refresh" label={t("Fetch")} disabled={!!props.busy} onClick={() => void props.onRun("fetch", async () => { await rpc("fetch", { cwd: props.cwd }); props.onRefresh() })} />
+        <IconButton icon="refresh" label={t("Fetch")} busy={props.busy === "fetch"} disabled={!!props.busy} onClick={() => void props.onRun("fetch", async () => { await rpc("fetch", { cwd: props.cwd }); props.onRefresh() })} />
         <Menu items={menu} label={t("More")} icon="dots" />
       </div>
       {o.operation ? (
         <div className="glp-alert" data-tone="info" style={{ margin: 0 }}>
           <Icon name="warning" size={13} />
           <span style={{ flex: 1 }}>{t("{operation} in progress", { operation: t(o.operation) })}</span>
-          <Button size="sm" variant="ghost" disabled={!!props.busy} onClick={() => { if (window.confirm(t("Abort the operation?"))) void props.onRun("abort", async () => { await rpc("abort", { cwd: props.cwd }) }) }}>{t("Abort")}</Button>
+          <Button size="sm" variant="ghost" disabled={!!props.busy} onClick={async () => { if (!(await confirmDialog({ title: t("Abort the operation?"), confirm: t("Abort"), danger: true }))) return; void props.onRun("abort", async () => { await rpc("abort", { cwd: props.cwd }) }) }}>{t("Abort")}</Button>
           <Button size="sm" disabled={!!props.busy} onClick={() => void props.onRun("continue", async () => { await rpc("continue", { cwd: props.cwd }) })}>{t("Continue")}</Button>
         </div>
       ) : null}
@@ -600,7 +604,7 @@ function ChangesView(props: { overview: Overview; cwd: string; onOpenItem: (kind
       toast({ tone: "error", title: t("Write a commit message first") })
       return
     }
-    if (amend && o.upstream && o.ahead === 0 && !window.confirm(t("Amending a pushed commit rewrites history. Continue?"))) return
+    if (amend && o.upstream && o.ahead === 0 && !(await confirmDialog({ title: t("Amend"), description: t("Amending a pushed commit rewrites history. Continue?"), confirm: t("Amend"), danger: true }))) return
     await act("commit", async () => {
       // Amending takes only what is staged: sweeping in every change would rewrite history with work the user did not pick.
       await rpc("commit", { cwd: props.cwd, message: message.trim(), amend, all: !amend && !staged })
@@ -630,9 +634,9 @@ function ChangesView(props: { overview: Overview; cwd: string; onOpenItem: (kind
               <IconButton
                 icon="close"
                 label={t("Discard")}
-                onClick={(event) => {
+                onClick={async (event) => {
                   event.stopPropagation()
-                  if (!window.confirm(t("Discard the changes in {path}? This cannot be undone.", { path: file.path }))) return
+                  if (!(await confirmDialog({ title: t("Discard changes"), description: t("Discard the changes in {path}? This cannot be undone.", { path: file.path }), confirm: t("Discard"), danger: true }))) return
                   void act("discard", () => rpc("discard", { cwd: props.cwd, tracked: file.untracked ? [] : [file.path], untracked: file.untracked ? [file.path] : [] }), t("Discarded"))
                 }}
               />
@@ -644,9 +648,9 @@ function ChangesView(props: { overview: Overview; cwd: string; onOpenItem: (kind
     )
   }
 
-  const discardAll = (files: FileChange[], what: string) => {
+  const discardAll = async (files: FileChange[], what: string) => {
     if (files.length === 0) return
-    if (!window.confirm(t("Discard the changes in {count} files? This cannot be undone.", { count: files.length }))) return
+    if (!(await confirmDialog({ title: t("Discard changes"), description: t("Discard the changes in {count} files? This cannot be undone.", { count: files.length }), confirm: t("Discard"), danger: true }))) return
     void act("discard", () => rpc("discard", {
       cwd: props.cwd,
       tracked: files.filter((file) => !file.untracked).map((file) => file.path),
@@ -715,12 +719,12 @@ function ChangesView(props: { overview: Overview; cwd: string; onOpenItem: (kind
           <Button size="sm" variant="primary" icon="check" disabled={(!staged && !any) || !!busy || groups.conflicts.length > 0} busy={busy === "commit"} onClick={() => void commit(false)}>
             {staged ? t("Commit") : t("Commit all")}
           </Button>
-          <Button size="sm" disabled={(!staged && !any) || !!busy || groups.conflicts.length > 0} onClick={() => void commit(true)}>{t("Commit & push")}</Button>
+          <Button size="sm" disabled={(!staged && !any) || !!busy || groups.conflicts.length > 0} busy={busy === "commit"} onClick={() => void commit(true)}>{t("Commit & push")}</Button>
           <Button size="sm" variant="ghost" disabled={(!staged && !any) || !!busy} onClick={() => setAmend((value) => !value)} data-variant={amend ? "primary" : "ghost"}>{t("Amend")}</Button>
           <span className="glp-spacer" />
           {groups.conflicts.length > 0
             ? <span className="glp-faint" style={{ fontSize: 10.5 }}>{t("Mark every conflict resolved to commit.")}</span>
-            : <span className="glp-faint" style={{ fontSize: 10.5 }}><span className="glp-kbd">⌘⏎</span> {t("commits")}</span>}
+            : <span className="glp-faint" style={{ fontSize: 10.5 }}><span className="glp-kbd">{modKeyLabel()}⏎</span> {t("commits")}</span>}
         </div>
       </div>
 
@@ -732,8 +736,8 @@ function ChangesView(props: { overview: Overview; cwd: string; onOpenItem: (kind
             <Pill tone="warn">{outgoing.data.unpushed.length}</Pill>
             <Button size="sm" variant="ghost" onClick={() => void act("push", async () => { await rpc("push", { cwd: props.cwd, force: false }) }, t("Pushed"))}>{t("Push")}</Button>
             <Button size="sm" variant="ghost" onClick={() => { setAmend(true); toast({ tone: "info", title: t("Amend is on; write a message or leave it empty to keep the last one.") }) }}>{t("Amend")}</Button>
-            <Button size="sm" variant="ghost" onClick={() => {
-              if (!window.confirm(t("Undo the last commit and keep its changes unstaged?"))) return
+            <Button size="sm" variant="ghost" onClick={async () => {
+              if (!(await confirmDialog({ title: t("Undo last commit"), description: t("Undo the last commit and keep its changes unstaged?"), confirm: t("Undo") }))) return
               void act("undo", async () => { await rpc("undoCommit", { cwd: props.cwd }); toast({ tone: "success", title: t("Last commit undone") }) })
             }}>{t("Undo last commit")}</Button>
           </div>
@@ -1047,7 +1051,7 @@ function BranchPicker(props: {
         {branch.gone ? <Pill tone="warn">{t("gone")}</Pill> : null}
         <span className="glp-faint glp-ellipsis" style={{ maxWidth: "30%", fontSize: 10.5 }}>{branch.subject}</span>
         {pullMode ? (
-          <Button size="sm" variant="ghost" icon="download" disabled={!!props.busy} onClick={(event) => { event.stopPropagation(); pullFromBranch(branch) }}>{t("Pull")}</Button>
+          <Button size="sm" variant="ghost" icon="download" busy={props.busy === "pullFrom"} disabled={!!props.busy} onClick={(event) => { event.stopPropagation(); pullFromBranch(branch) }}>{t("Pull")}</Button>
         ) : (
           <Menu
             label={t("More")}
@@ -1067,15 +1071,15 @@ function BranchPicker(props: {
               { label: t("Rebase onto"), icon: "branch", disabled: branch.current, onSelect: () => void props.onRun("rebase", async () => { await rpc("rebase", { cwd: props.cwd, ref: branch.name }); toast({ tone: "success", title: t("Rebased") }) }) },
               { label: t("Push"), icon: "upload", disabled: branch.remote, onSelect: () => void props.onRun("pushBranch", async () => { await rpc("pushBranch", { cwd: props.cwd, name: branch.name }); toast({ tone: "success", title: t("Pushed") }) }) },
               { type: "separator" },
-              { label: t("Delete"), icon: "close", danger: true, disabled: branch.current || !!branch.worktree, onSelect: () => {
-                if (!window.confirm(t("Delete the local branch {branch}?", { branch: branch.name }))) return
+              { label: t("Delete"), icon: "close", danger: true, disabled: branch.current || !!branch.worktree, onSelect: async () => {
+                if (!(await confirmDialog({ title: t("Delete branch"), description: t("Delete the local branch {branch}?", { branch: branch.name }), confirm: t("Delete"), danger: true }))) return
                 void props.onRun("delete", async () => { await rpc("deleteBranch", { cwd: props.cwd, name: branch.name, force: false }); toast({ tone: "success", title: t("Deleted") }) })
                 props.onRefresh()
               } },
-              ...(branch.remote ? [{ label: t("Delete on remote"), icon: "cloud-upload", danger: true, onSelect: () => {
+              ...(branch.remote ? [{ label: t("Delete on remote"), icon: "cloud-upload", danger: true, onSelect: async () => {
                 const name = branch.name.replace(/^[^/]+\//, "")
                 const remoteName = branch.name.split("/")[0] ?? "origin"
-                if (!window.confirm(t("Delete {branch} on {remote}?", { branch: name, remote: remoteName }))) return
+                if (!(await confirmDialog({ title: t("Delete remote branch"), description: t("Delete {branch} on {remote}?", { branch: name, remote: remoteName }), confirm: t("Delete"), danger: true }))) return
                 void props.onRun("deleteRemote", async () => { await rpc("deleteRemoteBranch", { cwd: props.cwd, remote: remoteName, name }); toast({ tone: "success", title: t("Deleted") }) })
                 props.onRefresh()
               } }] : []),

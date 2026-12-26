@@ -58,7 +58,7 @@ const RUN = {
   run_attempt: 1,
 }
 
-const requests: { method: string; path: string; query: string; body: any }[] = []
+const requests: { method: string; path: string; query: string; body: any; auth: string }[] = []
 
 function makeZip(text: string) {
   const name = Buffer.from("1_build.txt")
@@ -98,7 +98,7 @@ const server = createServer(async (req, res) => {
   const text = Buffer.concat(chunks).toString("utf8")
   let body: any
   try { body = text ? JSON.parse(text) : undefined } catch { body = undefined }
-  requests.push({ method: req.method ?? "", path: url.pathname, query: url.search, body })
+  requests.push({ method: req.method ?? "", path: url.pathname, query: url.search, body, auth: req.headers.authorization ?? "" })
 
   const send = (status: number, data: any, headers: Record<string, string> = {}) => {
     res.writeHead(status, { "content-type": "application/json", ...headers })
@@ -356,4 +356,26 @@ test("GitHub rate-limit errors explain the token requirement and retry-after", a
   } finally {
     globalThis.fetch = originalFetch
   }
+})
+
+test("a credential-store token is used for GitHub requests, and resetAuth picks up a new one", async () => {
+  let token = "store-token-1"
+  const gh = createGitHub({
+    log: () => {},
+    config: {},
+    readCredential: async (name) => (name === "GITHUB_TOKEN" ? token : undefined),
+    reasonOf: () => undefined,
+    setReason: () => {},
+    itemChanged: () => {},
+    runChanged: () => {},
+    inboxChanged: () => {},
+  })
+  const r = remote()
+  gh.rememberRemote(r)
+  await gh.viewer(r)
+  assert.equal(requests.at(-1)?.auth, "Bearer store-token-1")
+  token = "store-token-2"
+  gh.resetAuth()
+  await gh.viewer(r)
+  assert.equal(requests.at(-1)?.auth, "Bearer store-token-2")
 })

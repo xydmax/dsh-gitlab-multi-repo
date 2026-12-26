@@ -24,6 +24,7 @@ import type {
   Thread,
 } from "../shared/types"
 import { parseSearchQuery } from "../shared/core.ts"
+import { hostRef } from "./account-refs.ts"
 import { run, type Log } from "./exec.ts"
 
 const META_TTL = 5 * 60_000
@@ -56,6 +57,8 @@ function labelList(labels: readonly string[]) {
 export interface GitLabDeps {
   log: Log
   config: { token?: string; tokenEnv?: string; host?: string; apiBase?: string; project?: string }
+  /** Resolve a credential reference: the DSH credential store first, then the launch environment. */
+  readCredential?: (name: string) => Promise<string | undefined>
   reasonOf: (repo: string, number: number) => CloseReason | undefined
   setReason: (repo: string, number: number, reason: CloseReason | undefined) => void
   itemChanged: (repo: string, number: number) => void
@@ -97,14 +100,34 @@ export function createGitLab(deps: GitLabDeps) {
     "User-Agent": "dsh-gitlab-multi-repo",
   })
 
+  const readCredential = deps.readCredential ?? (async (name: string) => process.env[name])
+
   const resolveToken = (host?: string): Promise<string | null> => {
     const key = host ?? ""
     const cached = tokenCache.get(key)
     if (cached && Date.now() - cached.at < TOKEN_TTL) return cached.value
     const value = (async () => {
-      const direct = deps.config.token || (deps.config.tokenEnv ? process.env[deps.config.tokenEnv] : undefined) || process.env.GITLAB_TOKEN || process.env.GITLAB_PRIVATE_TOKEN || process.env.GLAB_TOKEN
-      if (direct) return direct
-      return readGlabToken(host ?? deps.config.host)
+      if (deps.config.token) return deps.config.token
+      if (deps.config.tokenEnv) {
+        const named = await readCredential(deps.config.tokenEnv)
+        if (named) return named
+      }
+      const target = host ?? deps.config.host
+      // A host-specific token saved in the DSH credential store (or an environment variable
+      // of that name) is the most specific account for this instance.
+      if (target) {
+        const own = await readCredential(hostRef("gitlab", target))
+        if (own) return own
+      }
+      // A glab login is per host, so it beats the global fallback: a global GITLAB_TOKEN
+      // must not shadow the other instances' own logins.
+      const cli = await readGlabToken(target)
+      if (cli) return cli
+      const global = await readCredential("GITLAB_TOKEN")
+      if (global) return global
+      const ambient = process.env.GITLAB_PRIVATE_TOKEN || process.env.GLAB_TOKEN
+      if (ambient) return ambient
+      return null
     })()
     tokenCache.set(key, { at: Date.now(), value })
     return value
@@ -153,11 +176,11 @@ export function createGitLab(deps: GitLabDeps) {
     }).catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error)
       if (/not found|not installed|ENOENT/i.test(message))
-        throw new Error("GitLab is not configured: set GITLAB_TOKEN (or run `glab auth login`), or install the GitLab CLI.")
+        throw new Error("GitLab is not configured: add a token in Settings → Git Multi-Repo Workbench, or set GITLAB_TOKEN (or run `glab auth login`), or install the GitLab CLI.")
       // glab prints only "Unauthenticated." when no token is stored, which would
       // reach the panel verbatim; route it to the same actionable text as a 401.
       if (/unauthenticated|\b401\b|invalid (?:access |oauth )?token|bad credentials/i.test(message))
-        throw new Error("GitLab rejected the token. Set GITLAB_TOKEN (a personal access token with api scope) or run `glab auth login`.")
+        throw new Error("GitLab rejected the token. Add a token in Settings → Git Multi-Repo Workbench, or set GITLAB_TOKEN (a personal access token with api scope) or run `glab auth login`.")
       // glab forwards the API response in stderr. Keep the useful status and
       // Retry-After readable instead of wrapping it as an opaque CLI failure.
       const after = /(?:retry[- ]after|ratelimit[- ]reset)\s*["']?\s*[:=]\s*"?(\d+)/i.exec(message)
@@ -485,6 +508,22 @@ export function createGitLab(deps: GitLabDeps) {
     meta,
     changes,
     searchAny,
+    /** Drop token-derived caches after a credential change so the next request uses the new token. */
+    resetAuth: () => {
+      tokenCache.clear()
+      viewerCache.clear()
+    },
+    /** What the plugin itself can resolve a token from, without exposing values. */
+    authSources: async () => {
+      const env = ["GITLAB_PRIVATE_TOKEN", "GLAB_TOKEN"].filter((name) => !!process.env[name])
+      return {
+        config: !!deps.config.token,
+        tokenEnv: deps.config.tokenEnv ?? null,
+        tokenEnvSet: deps.config.tokenEnv ? !!(await readCredential(deps.config.tokenEnv)) : false,
+        env,
+        cliHosts: await glabHosts(),
+      }
+    },
 
     search: async ({ repo, kind, query, cursor }: { repo: string; kind: ItemKind; query: string; cursor: string | null }): Promise<SearchPage> => {
       const remote = remoteFor(repo)
@@ -1216,7 +1255,7 @@ function gitlabError(path: string, status: number, statusText: string, text: str
   } catch {
     // Plain text error.
   }
-  if (status === 401) return "GitLab rejected the token. Set GITLAB_TOKEN (a personal access token with api scope) or run `glab auth login`."
+  if (status === 401) return "GitLab rejected the token. Add a token in Settings → Git Multi-Repo Workbench, or set GITLAB_TOKEN (a personal access token with api scope) or run `glab auth login`."
   if (status === 404) return `GitLab: ${detail.slice(0, 500) || statusText} (HTTP 404)`
   // `backoff` reads the wait out of this text, so a throttled write waits what GitLab asked for.
   return `GitLab: ${detail.slice(0, 500) || statusText} (HTTP ${status})${retryAfter === undefined ? "" : ` retry-after: ${retryAfter}`}`
@@ -1236,16 +1275,22 @@ function retryAfterOf(headers: Headers): number | undefined {
   return undefined
 }
 
-/** The token `glab auth login` stored for a host, from the CLI's YAML config. */
-async function readGlabToken(host?: string): Promise<string | null> {
-  const paths = [
-    process.env.GLAB_CONFIG_DIR ? join(process.env.GLAB_CONFIG_DIR, "config.yml") : "",
+/** Every file `glab auth login` might have written, in the order glab itself consults them. */
+function glabConfigPaths(): string[] {
+  // glab treats GLAB_CONFIG_DIR as the whole configuration directory, not an extra candidate.
+  if (process.env.GLAB_CONFIG_DIR) return [join(process.env.GLAB_CONFIG_DIR, "config.yml")]
+  return [
+    process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "glab-cli", "config.yml") : "",
     process.env.APPDATA ? join(process.env.APPDATA, "glab-cli", "config.yml") : "",
     process.env.XDG_CONFIG_HOME ? join(process.env.XDG_CONFIG_HOME, "glab-cli", "config.yml") : "",
     join(homedir(), ".config", "glab-cli", "config.yml"),
     join(homedir(), ".config", "glab-cli", "config.yaml"),
   ].filter(Boolean)
-  for (const path of paths) {
+}
+
+/** The token `glab auth login` stored for a host, from the CLI's YAML config. */
+async function readGlabToken(host?: string): Promise<string | null> {
+  for (const path of glabConfigPaths()) {
     const text = await readFile(path, "utf8").catch(() => undefined)
     if (!text) continue
     const token = parseGlabToken(text, host)
@@ -1254,13 +1299,70 @@ async function readGlabToken(host?: string): Promise<string | null> {
   return null
 }
 
+/** Hosts the glab CLI holds a token for, without reading the token values themselves. */
+async function glabHosts(): Promise<string[]> {
+  const hosts = new Set<string>()
+  for (const path of glabConfigPaths()) {
+    const text = await readFile(path, "utf8").catch(() => undefined)
+    if (!text) continue
+    for (const host of glabHostsOf(text)) hosts.add(host)
+  }
+  return [...hosts]
+}
+
+/** Host names carrying a token line in one glab config document. */
+function glabHostsOf(text: string): string[] {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n")
+  let hosts = false
+  let hostIndent = -1
+  // glab writes host keys at whatever level the YAML encoder picks (two spaces, or four as 1.105 does).
+  // Take the level from the first host key instead of assuming a fixed width.
+  let hostLevel = -1
+  let currentHost = ""
+  let hasToken = false
+  const found: string[] = []
+  const flush = () => {
+    if (currentHost && hasToken) found.push(currentHost)
+    currentHost = ""
+    hasToken = false
+  }
+  for (const line of lines) {
+    if (!line.trim() || line.trim().startsWith("#")) continue
+    const indent = line.length - line.trimStart().length
+    if (/^\s*hosts:\s*$/.test(line)) {
+      hosts = true
+      hostIndent = indent
+      hostLevel = -1
+      continue
+    }
+    if (!hosts) continue
+    if (indent <= hostIndent && /^\S/.test(line)) {
+      flush()
+      hosts = false
+      continue
+    }
+    const hostMatch = /^\s*["']?([^"':]+)["']?:\s*$/.exec(line)
+    if (hostMatch) {
+      if (hostLevel < 0) hostLevel = indent
+      if (indent === hostLevel) {
+        flush()
+        currentHost = hostMatch[1]?.trim() ?? ""
+        continue
+      }
+    }
+    if (/^\s+token:\s*["']?[^"'\s#]/.test(line) && currentHost) hasToken = true
+  }
+  flush()
+  return found
+}
+
 function parseGlabToken(text: string, host?: string) {
   const lines = text.replace(/\r\n?/g, "\n").split("\n")
   let hosts = false
   let hostIndent = -1
+  let hostLevel = -1
   let currentHost = ""
   let token: string | null = null
-  let currentIndent = -1
   const flush = () => {
     if (token && (!host || currentHost === host || currentHost.startsWith(`${host}:`))) return token
     token = null
@@ -1271,6 +1373,7 @@ function parseGlabToken(text: string, host?: string) {
     if (/^\s*hosts:\s*$/.test(line)) {
       hosts = true
       hostIndent = indent
+      hostLevel = -1
       continue
     }
     if (!hosts) continue
@@ -1280,13 +1383,15 @@ function parseGlabToken(text: string, host?: string) {
       hosts = false
       continue
     }
-    const hostMatch = /^\s{2,}["']?([^"':]+)["']?:\s*$/.exec(line)
-    if (hostMatch && indent <= hostIndent + 2) {
-      const found = flush()
-      if (found) return found
-      currentHost = hostMatch[1]?.trim() ?? ""
-      currentIndent = indent
-      continue
+    const hostMatch = /^\s*["']?([^"':]+)["']?:\s*$/.exec(line)
+    if (hostMatch) {
+      if (hostLevel < 0) hostLevel = indent
+      if (indent === hostLevel) {
+        const found = flush()
+        if (found) return found
+        currentHost = hostMatch[1]?.trim() ?? ""
+        continue
+      }
     }
     const tokenMatch = /^\s+token:\s*["']?([^"'\s#]+)/.exec(line)
     if (tokenMatch && currentHost) token = tokenMatch[1] ?? null

@@ -23,11 +23,14 @@
 - 使用独立后端路由 `/gitlab-multi-repo`、独立服务端状态与独立的 Agent 工具名 `gitlab_multi_repo_*`，可与原版 `dsh-gitlab-panel` 同时安装。
 - 适配 DSH `0.3.0-rc.2`：修复仓库路径比较、仓库切换状态与下拉菜单交互。
 - 分支栏提供独立的「拉取自…」入口，可搜索远程分支并直接 `git pull <remote> <branch>` 到当前分支；远程分支菜单也支持合并到当前分支或变基。
-- 顶部提供独立的「获取全部」按钮（位于收件箱左侧），执行 `git fetch --all --prune`。
-- **缺凭据与限流的可操作提示**：GitLab 未配置 Token（`glab` 未登录、401、Token 无效）时，
-  面板与创建 MR 弹窗显示具体配置步骤（设置 `GITLAB_TOKEN` 或 `glab auth login`，含重启提示），
-  不再出现裸的 `Unauthenticated.`；GitHub/GitLab 限流错误同样带等待时间与 Token 引导。
-  设置卡片（设置 → 插件配置）同时展示两个平台的登录引导，不随当前仓库切换。
+- 分支栏的「获取」按钮执行 `git fetch --all --prune`（当前仓库的全部 remote），操作期间按钮原地转圈。
+- **设置里的账号管理（按主机）+ 缺凭据提示**：DSH 设置 → Git 多仓工作台（或面板菜单 → 设置）的
+  「账号与 Token」按主机列出，可分别保存 / 移除每个 GitLab、GitHub 实例的 Token
+  （`GITLAB_TOKEN_<HOST>` / `GITHUB_TOKEN_<HOST>`，github.com 用 `GITHUB_TOKEN`，另有
+  `GITLAB_TOKEN` 全局兜底），显示当前生效来源（已保存掩码 / 环境变量 / glab、gh CLI 登录 / 全局兜底），
+  也可手动添加主机。Token 存在 DSH 凭据存储，不写入插件配置，保存后立即生效，无需重启。
+  GitLab 未配置 Token（`glab` 未登录、401、Token 无效）时，面板与创建 MR 弹窗会显示配置指引，
+  不再出现裸的 `Unauthenticated.`；GitHub/GitLab 限流错误带等待时间与 Token 引导。
 - 不注册与上游相同的快捷键默认值；可通过右侧边栏 `+` 指南、命令面板或斜杠命令打开。
 
 ---
@@ -94,25 +97,45 @@ dsh web --patch /absolute/path/to/dsh-gitlab-multi-repo/cordis.patch.yml
 | `githubTokenEnv` | — | 存放 GitHub Token 的环境变量名 |
 | `defaultBranch` | — | 当无法读取 `refs/remotes/<remote>/HEAD` 时的默认分支 |
 
-GitLab Token 解析顺序：插件 config → `tokenEnv` → `GITLAB_TOKEN` → `GITLAB_PRIVATE_TOKEN` →
-`GLAB_TOKEN` → `glab-cli/config.yml`。没有 Token 时会尝试调用 `glab api`（需要 glab 已登录）。
+GitLab Token 解析顺序（按 remote 的 host）：插件 config → `tokenEnv` → 主机专属凭据
+`GITLAB_TOKEN_<HOST>`（DSH 凭据存储或环境变量）→ 该主机的 glab 登录 → 全局 `GITLAB_TOKEN`
+（凭据存储或环境变量）→ `GITLAB_PRIVATE_TOKEN` → `GLAB_TOKEN` → `glab-cli/config.yml`（Windows 在
+`%LOCALAPPDATA%\glab-cli\config.yml` 或 `%APPDATA%\glab-cli\config.yml`）。没有 Token 时会尝试调用
+`glab api`（需要 glab 已登录）。
 
 **多 GitLab 实例（gitlab.com、自建等）可同时使用，无需手动切换**：面板按每个仓库自己的
 remote 自动确定 GitLab 实例和 API 地址，自建 GitLab 开箱即用，`host`/`apiBase` 仅在
-remote 无法解析时兜底。凭据按目标主机逐个解析，推荐对每个实例各登录一次 glab：
+remote 无法解析时兜底。凭据也按主机逐个解析，可以：
 
 ```bash
 glab auth login --hostname gitlab.com
 glab auth login --hostname gitlab.example.com   # 自建实例，换成你的地址
 ```
 
-之后哪个仓库的 remote 指向哪个实例，面板就用该实例自己的 token；多个实例的仓库可同时使用。
-注意：环境变量 `GITLAB_TOKEN` 在解析顺序中优先于 glab，且**对所有主机生效**——多实例场景
-请勿设置它（否则所有实例都拿同一个 token，其他实例会 401），只在上面的按主机登录里配置。
+也可以在 **设置 → Git 多仓工作台 →「账号与 Token」** 里给每个主机单独保存一条 Token
+（`GITLAB_TOKEN_GITLAB_HZLINKS_NET`、`GITLAB_TOKEN_GITLAB_COM`…）。
 
-GitHub Token 解析顺序：插件 config → `tokenEnv` → `GITHUB_TOKEN` → `GH_TOKEN` → `gh auth token`。
+`GITLAB_TOKEN` 现在是**全局兜底**：某个主机既没有主机专属凭据、也没有 glab 登录时才会用到它，
+所以不会再压过各实例自己的登录。多实例场景可以放心把它留空或设为通用 token。
+
+GitHub Token 解析顺序（按 host）：插件 config → `tokenEnv` → 主机专属 `GITHUB_TOKEN_<HOST>`
+（GHE 主机；`github.com` 直接用 `GITHUB_TOKEN`）→ `GITHUB_TOKEN` → `GH_TOKEN` → `gh auth token`。
 公开 GitHub 仓库可以匿名只读；评论、评审、合并、重跑等写操作需要 Token。匿名请求受共享 IP 的
 GitHub API 速率限制，遇到限流时请配置 Token。
+
+**在设置里管理账号**：DSH 设置 → Git 多仓工作台（或面板菜单 → 设置）的「账号与 Token」按主机列出
+GitHub（github.com、GHE 主机）与 GitLab（gitlab.com、自建实例…）。每行显示当前生效来源
+（已保存的掩码值 / 环境变量 / glab、gh CLI 登录 / 全局兜底），点「设置 Token / 更换 Token」才展开
+输入框（框下方有「去创建 Token」，会打开该实例的创建页面并预填权限：GitLab `api`；GitHub
+`repo`、`read:org`），保存后自动收起；已保存的 Token 可单独移除。每行还有「删除主机」：把该主机
+从列表移除（同时删掉它已保存的 Token）；自动发现的主机（remote / glab 登录）会被记住隐藏，
+重新「添加主机」即可恢复。列表按 Connectors 页的样式排布：主机 / 类型 / 授权方式 / 状态 / 操作。
+「添加 GitLab 主机 / 添加 GitHub 主机」可提前给还没遇到过的实例保存 Token。已记住的主机列表存在浏览器 localStorage。
+全局兜底 `GITLAB_TOKEN` 折叠在 GitLab 分组底部的「高级」里，默认收起。Token 存进 DSH 凭据存储
+（`.credentials.yaml` 的 `GITLAB_TOKEN_<HOST>` /
+`GITHUB_TOKEN_<HOST>` 等 refs；全局兜底 `GITLAB_TOKEN` 单独一行），不写入插件配置；保存后立即生效
+（会清掉 provider 缓存的 token），无需重启。GitLab Token 需 `api` 权限；CLI 登录
+（`gh auth login` / `glab auth login`）照常可用。
 
 自动识别的优先级是当前检出的 remote（`origin` 优先）：`github.com` 或配置的 `githubHost` 走 GitHub
 provider，其他 remote 走 GitLab provider。两个 provider 的请求、缓存和 Token 相互独立，不会把 GitHub
@@ -151,8 +174,8 @@ provider，其他 remote 走 GitLab provider。两个 provider 的请求、缓�
 
 ### 顶栏与仓库
 
-顶栏显示项目、四个页签（变更、历史、MRs、议题），右侧依次为活动、获取全部、收件箱和更多菜单。
-获取全部执行 `git fetch --all --prune`；更多菜单含刷新、流水线、收件箱、Agent 活动、
+顶栏显示项目、四个页签（变更、历史、MRs、议题），右侧依次为活动、收件箱和更多菜单。
+分支栏的「获取」执行 `git fetch --all --prune`；更多菜单含刷新、流水线、收件箱、Agent 活动、
 在 GitLab 打开、新建议题、常用回复、会话头 chip 开关和设置。
 
 点击顶栏的仓库名称，可在父仓库和已检出的子模块间切换（未检出或无法访问的条目会标为不可用）。
@@ -287,8 +310,8 @@ GitHub 与 GitLab 的模型并不完全一一对应：GitHub 的审批、必须�
 
 ### 设置
 
-- 面板菜单 → 设置：Token/连接状态、会话头 chip、紧凑行、折叠长内容、语言（自动/EN/中文）。
-- DSH 设置页也注册了 GitLab 卡片，可直接打开面板与查看凭据说明。
+- 面板菜单 → 设置：账号与 Token 管理（保存/移除 GitHub、GitLab Token，显示来源与掩码）、连接状态、会话头 chip、紧凑行、折叠长内容、语言（自动/EN/中文）。
+- DSH 设置页的 Git 多仓工作台卡片同样有「账号与 Token」管理，还可直接打开面板。
 
 ---
 

@@ -4,6 +4,7 @@ import type { Branch, CloseReason, CreateTagResult, Item, ItemKind, Label, Merge
 import type { SavedReply, SavedSearch, Prefs } from "./api"
 import { api, errorText, getPrefs, keys, openSessionAt, pluginCtx, queryClient, rpc, startAgentSession, toast, updatePrefs, useBranches, useMeta, usePrefs } from "./api"
 import { getForge, itemSigil, t } from "./i18n"
+import { confirmDialog } from "./confirm"
 import { Button, Checkbox, Icon, InlineError, LabelChip, Markdown, Menu, Modal, Pill, Segmented, Spinner, TextArea, copyText, type MenuEntry } from "./ui"
 
 export function errorToast(error: unknown, title = "Error") {
@@ -16,10 +17,10 @@ export function rateLimitHint(error: unknown): string | undefined {
   const wait = /retry[- ]after:?\s*(\d+)/i.exec(text)
   const seconds = wait ? Number(wait[1]) : undefined
   if (/GitHub API rate limit|api\.github\.com|GitHub:.*rate limit/i.test(text)) {
-    return t("GitHub anonymous API quota is exhausted. Configure GITHUB_TOKEN or GH_TOKEN (or run gh auth login), then restart DSH. {wait}", { wait: seconds ? ` (${t("retry after {seconds} seconds", { seconds })})` : "" })
+    return t("GitHub API quota is exhausted. Add a token in Settings → Git Multi-Repo Workbench, or set GITHUB_TOKEN / GH_TOKEN (or run gh auth login). {wait}", { wait: seconds ? ` (${t("retry after {seconds} seconds", { seconds })})` : "" })
   }
   if (/GitLab:.*rate limit|too many requests|HTTP 429/i.test(text)) {
-    return t("GitLab API is rate limited. Wait a bit or configure GITLAB_TOKEN, then retry. {wait}", { wait: seconds ? ` (${t("retry after {seconds} seconds", { seconds })})` : "" })
+    return t("GitLab API is rate limited. Wait a bit, or add a token in Settings → Git Multi-Repo Workbench (or set GITLAB_TOKEN), then retry. {wait}", { wait: seconds ? ` (${t("retry after {seconds} seconds", { seconds })})` : "" })
   }
   return undefined
 }
@@ -28,10 +29,10 @@ export function rateLimitHint(error: unknown): string | undefined {
 export function authHint(error: unknown): string | undefined {
   const text = errorText(error)
   if (/GitLab rejected the token/i.test(text)) {
-    return t("GitLab needs a personal access token with api scope. Set GITLAB_TOKEN (or run `glab auth login` on the host), then restart DSH.")
+    return t("GitLab needs a personal access token with api scope. Add one in Settings → Git Multi-Repo Workbench, or set GITLAB_TOKEN (or run `glab auth login` on the host).")
   }
   if (/GitHub rejected the token/i.test(text)) {
-    return t("GitHub needs a token for this. Set GITHUB_TOKEN or GH_TOKEN (or run `gh auth login` on the host), then restart DSH.")
+    return t("GitHub needs a token for this. Add one in Settings → Git Multi-Repo Workbench, or set GITHUB_TOKEN / GH_TOKEN (or run `gh auth login` on the host).")
   }
   return undefined
 }
@@ -121,9 +122,7 @@ async function dropMerged(cwd: string, branch: string, tip: string | undefined, 
       errorToast(error)
       return false
     }
-    const sure = window.confirm(
-      t("Delete {branch} anyway? !{number} merged, but this branch has commits that are not part of it.", { branch, number: mr.number }),
-    )
+    const sure = await confirmDialog({ title: t("Delete branch"), description: t("Delete {branch} anyway? !{number} merged, but this branch has commits that are not part of it.", { branch, number: mr.number }), confirm: t("Delete"), danger: true })
     if (!sure) return false
     try {
       await rpc("deleteBranch", { cwd, name: branch, force: true })
@@ -140,7 +139,7 @@ export async function finishBranch(cwd: string, overview: Overview, mr: MergeReq
   const branch = overview.branch
   const base = overview.defaultBranch
   if (!branch || !base) return false
-  if (!window.confirm(t("Switch to {base}, pull it, then delete {branch}?", { base, branch }))) return false
+  if (!(await confirmDialog({ title: t("Finish branch"), description: t("Switch to {base}, pull it, then delete {branch}?", { base, branch }), confirm: t("Continue") }))) return false
   const listed = await api.branches(cwd).catch(() => [] as Branch[])
   const locals = listed.filter((entry) => !entry.remote).map((entry) => entry.name)
   const has = locals.includes(base)
@@ -167,7 +166,7 @@ export async function finishBranch(cwd: string, overview: Overview, mr: MergeReq
 export async function finishWorktree(cwd: string, overview: Overview, mr: MergeRequest, root: string): Promise<boolean> {
   const branch = overview.branch
   if (!branch) return false
-  if (!window.confirm(t("Remove the worktree at {cwd} and delete {branch}?", { cwd: overview.root, branch }))) return false
+  if (!(await confirmDialog({ title: t("Remove worktree"), description: t("Remove the worktree at {cwd} and delete {branch}?", { cwd: overview.root, branch }), confirm: t("Remove"), danger: true }))) return false
   const remove = (force: boolean) => rpc("worktreeRemove", { cwd, path: overview.root, force })
   try {
     await remove(false)
@@ -176,7 +175,7 @@ export async function finishWorktree(cwd: string, overview: Overview, mr: MergeR
       errorToast(error)
       return false
     }
-    if (!window.confirm(t("{cwd} still has local changes. Remove it anyway? They are lost.", { cwd: overview.root }))) return false
+    if (!(await confirmDialog({ title: t("Remove worktree"), description: t("{cwd} still has local changes. Remove it anyway? They are lost.", { cwd: overview.root }), confirm: t("Remove"), danger: true }))) return false
     try {
       await remove(true)
     } catch (retry) {
@@ -732,11 +731,13 @@ export function CommentDialog(props: {
 }) {
   const [body, setBody] = useState("")
   const [busy, setBusy] = useState(false)
+  const [naming, setNaming] = useState(false)
   const replies = savedRepliesFor(props.repo)
   useEffect(() => {
     if (props.open) setBody("")
   }, [props.open])
   return (
+    <>
     <Modal
       open={props.open}
       title={props.numbers.length > 1 ? t("Comment on {count} items", { count: props.numbers.length }) : t("Comment")}
@@ -784,14 +785,13 @@ export function CommentDialog(props: {
             {replies.map((reply) => <option key={reply.id} value={reply.id}>{reply.name}</option>)}
           </select>
         ) : null}
-        <Button size="sm" variant="ghost" onClick={() => {
-          const name = window.prompt(t("Name"))
-          if (name && body.trim()) rememberReply(props.repo, name, body)
-        }}>{t("Save as reply")}</Button>
+        <Button size="sm" variant="ghost" onClick={() => setNaming(true)}>{t("Save as reply")}</Button>
       </div>
       <TextArea rows={7} autoFocus value={body} onChange={(event) => setBody(event.target.value)} />
       {body.trim() ? <div className="glp-md" style={{ border: "0.5px solid var(--glp-border)", borderRadius: 6, padding: 8, maxHeight: 180, overflow: "auto" }}><Markdown text={body} repo={props.repo} /></div> : null}
     </Modal>
+    <PromptDialog open={naming} title={t("Name")} confirm={t("Save")} onClose={() => setNaming(false)} onSubmit={(name) => { if (body.trim()) rememberReply(props.repo, name, body) }} />
+    </>
   )
 }
 
@@ -1347,7 +1347,7 @@ export function BulkMenu(props: {
 }) {
   const entries: MenuEntry[] = [
     { label: t("Reopen {count}", { count: props.numbers.length }), icon: "undo", onSelect: async () => {
-      if (props.numbers.length > 1 && !window.confirm(t("Reopen {count} items?", { count: props.numbers.length }))) return
+      if (props.numbers.length > 1 && !(await confirmDialog({ title: t("Reopen"), description: t("Reopen {count} items?", { count: props.numbers.length }), confirm: t("Reopen") }))) return
       try {
         const result = await rpc<{ queued: number[] }>("agentQueue", { sessionID: props.sessionID, repo: props.repo, kind: "reopen", itemKind: props.kind, numbers: props.numbers })
         toast({ tone: "success", title: t("Queued {count} reopen actions", { count: result.queued.length }) })

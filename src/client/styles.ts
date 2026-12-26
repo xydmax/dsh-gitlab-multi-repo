@@ -203,8 +203,8 @@ export const styles = String.raw`
 .glp-search-box { display: flex; align-items: center; gap: 5px; border: 0.5px solid var(--glp-border); border-radius: 7px; padding: 0 6px; background: var(--glp-bg); }
 .glp-search-box:focus-within { border-color: var(--glp-accent); box-shadow: 0 0 0 2px var(--glp-accent-soft); }
 .glp-search-box input { border: 0; background: transparent; outline: none; height: 26px; min-width: 0; flex: 1; }
-.glp-presets { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
-.glp-presets::-webkit-scrollbar { display: none; }
+.glp-presets { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.glp-quick-filters { padding-top: 1px; }
 .glp-preset { border: 0.5px solid var(--glp-border); background: var(--glp-panel); color: var(--glp-text-2); border-radius: 999px; padding: 1px 8px; font-size: 11px; cursor: pointer; white-space: nowrap; }
 .glp-preset[data-selected] { background: var(--glp-accent-soft); color: var(--glp-accent); border-color: transparent; }
 .glp-chip-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 11px; }
@@ -391,6 +391,31 @@ export const styles = String.raw`
 @media (hover: hover) {
   .glp-row-item:hover { background: var(--glp-hover); }
 }
+
+/* Account manager: a connector-style list with column headings, icon, badges, status dot and actions. */
+.glp-acct { display: flex; flex-direction: column; gap: 8px; }
+.glp-acct-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 4px; }
+.glp-acct-title { font-size: 14px; font-weight: 600; margin-right: 4px; }
+.glp-acct-sub { font-size: 11.5px; line-height: 17px; color: var(--glp-text-2); }
+.glp-acct-cols { display: flex; align-items: center; gap: 10px; padding: 0 4px 4px; border-bottom: 0.5px solid var(--glp-border); font-size: 11px; color: var(--glp-text-3); }
+.glp-acct-list { display: flex; flex-direction: column; }
+.glp-acct-item { display: flex; flex-direction: column; border-bottom: 0.5px solid var(--glp-border-soft); }
+.glp-acct-row { display: flex; align-items: center; gap: 10px; padding: 10px 4px; min-width: 0; }
+.glp-acct-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 0.5px solid var(--glp-border); border-radius: 9px; color: var(--glp-text-2); }
+.glp-acct-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.glp-acct-name { font-size: 13.5px; font-weight: 500; line-height: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.glp-acct-desc { font-size: 11.5px; line-height: 16px; color: var(--glp-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.glp-acct-colauth { flex: none; width: 100px; }
+.glp-acct-colstatus { flex: none; width: 78px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--glp-text-2); }
+.glp-acct-colactions { flex: none; width: 108px; display: flex; flex-direction: column; gap: 4px; }
+.glp-acct-colactions .glp-btn { width: 100%; justify-content: center; }
+.glp-acct-badge { display: inline-block; max-width: 100%; padding: 0 8px; border: 0.5px solid var(--glp-border); border-radius: 999px; background: var(--glp-panel-2); font-size: 11px; line-height: 19px; color: var(--glp-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.glp-acct-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--glp-text-3); }
+.glp-acct-dot[data-on] { background: var(--glp-success); }
+.glp-acct-editor { display: flex; flex-direction: column; gap: 4px; padding: 0 4px 10px 50px; }
+.glp-acct-add { display: flex; flex-direction: column; gap: 4px; padding: 6px 4px; border: 0.5px solid var(--glp-border); border-radius: 8px; }
+.glp-acct-global { border-top: 0.5px solid var(--glp-border-soft); padding-top: 6px; }
+.glp-acct-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 4px 10px 50px; font-size: 11.5px; color: var(--glp-text-2); }
 
 .glp-root :focus-visible, .glp-portal :focus-visible { outline: 2px solid var(--glp-accent); outline-offset: 1px; }
 .glp-root ::-webkit-scrollbar, .glp-portal ::-webkit-scrollbar { width: 8px; height: 8px; }

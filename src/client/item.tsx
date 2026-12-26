@@ -30,7 +30,8 @@ import {
   reviewPrompt,
 } from "./actions"
 import { DiffView, FileBlock, statusCode } from "./diff"
-import { itemSigil, setForge, t, useForge, formatDate } from "./i18n"
+import { itemSigil, modKeyLabel, setForge, t, useForge, formatDate } from "./i18n"
+import { confirmDialog } from "./confirm"
 import { nav } from "./nav"
 import { setCurrentRepo } from "./mentions"
 import {
@@ -294,7 +295,7 @@ export function ItemPage(props: { repo: string; kind: ItemKind; number: number; 
             <div className="glp-col" style={{ gap: 5, borderTop: "0.5px solid var(--glp-border)", paddingTop: 10 }}>
               <TextArea rows={4} value={comment} onChange={(event) => setComment(event.target.value)} onKeyDown={composerKey} placeholder={t("Comment…")} />
               <div className="glp-row">
-                <span className="glp-faint" style={{ fontSize: 10.5 }}>{t("Markdown is supported. ⌘⏎ posts.")}</span>
+                <span className="glp-faint" style={{ fontSize: 10.5 }}>{t("Markdown is supported. {mod}⏎ posts.", { mod: modKeyLabel() })}</span>
                 <span className="glp-spacer" />
                 {data.kind === "mr" && data.state === "OPEN" ? (
                   <Menu
@@ -852,7 +853,7 @@ function ChecksView(props: { repo: string; item: Item; github?: boolean }) {
         <Button size="sm" variant="ghost" icon="external" onClick={() => pipeline.url && openExternal(pipeline.url)}>{t("Open on GitLab")}</Button>
         <Button size="sm" variant="ghost" disabled={props.item.state !== "OPEN" || !pipeline.id} onClick={async () => {
           try {
-            if (!window.confirm(t("Retry this pipeline?"))) return
+            if (!(await confirmDialog({ title: t("Retry this pipeline?"), confirm: t("Retry") }))) return
             await rpc("rerun", { repo: props.repo, id: pipeline.id })
             toast({ tone: "success", title: t("Retried") })
           } catch (error) {
@@ -861,7 +862,7 @@ function ChecksView(props: { repo: string; item: Item; github?: boolean }) {
         }}>{t("Retry")}</Button>
         <Button size="sm" variant="ghost" onClick={async () => {
           try {
-            if (!pipeline.id || !window.confirm(t("Cancel this pipeline?"))) return
+            if (!pipeline.id || !(await confirmDialog({ title: t("Cancel this pipeline?"), confirm: t("Cancel"), danger: true }))) return
             await rpc("cancelRun", { repo: props.repo, id: pipeline.id })
             toast({ tone: "success", title: t("Canceled") })
           } catch (error) {

@@ -2,8 +2,10 @@ import { QueryClientProvider } from "@tanstack/react-query"
 import { useState } from "react"
 import { createRoot } from "react-dom/client"
 import type { ItemKind } from "../shared/types"
+import { AccountsPanel } from "./accounts"
 import { errorText, queryClient, setPluginCtx, startEvents, stopEvents, toast, useCwd, useItem } from "./api"
 import { ComposerPill, HeaderChip } from "./chip"
+import { ConfirmHost } from "./confirm"
 import { RunPage } from "./ci"
 import { installMentions, setCurrentRepo } from "./mentions"
 import { itemSigil, t, tn, useForge, useLanguage } from "./i18n"
@@ -64,7 +66,7 @@ export function apply(ctx: Ctx) {
     host.style.cssText = "position:absolute;width:0;height:0;overflow:hidden"
     document.body.appendChild(host)
     const root = createRoot(host)
-    root.render(<Toasts />)
+    root.render(<><Toasts /><ConfirmHost /></>)
     return () => {
       root.unmount()
       host.remove()
@@ -334,11 +336,12 @@ function SettingsCard(_props: any) {
       <div style={{ fontSize: 11.5, color: "var(--dsw-alias-label-secondary, #60646c)" }}>
         {tn("A Git and GitHub/GitLab side panel: branch changes, commit graph, pull requests, merge requests, issues, pipelines, reviews and agent actions.")}
       </div>
+      <AccountsPanel />
       {open ? (
         <div style={{ fontSize: 11.5, color: "var(--dsw-alias-label-secondary, #60646c)", display: "flex", flexDirection: "column", gap: 4 }}>
           <div>{tn("The host needs git.")}</div>
-          <div>{tn("GitHub data: set GITHUB_TOKEN or GH_TOKEN (or run gh auth login on the host).")}</div>
-          <div>{tn("GitLab data: set GITLAB_TOKEN to a personal access token with api scope, or run glab auth login on the host.")}</div>
+          <div>{tn("GitHub data: save a token above, or set GITHUB_TOKEN / GH_TOKEN (or run gh auth login on the host).")}</div>
+          <div>{tn("GitLab data: save a token above (api scope), or set GITLAB_TOKEN / run glab auth login on the host.")}</div>
           <div>{tn("Open it from the right sidebar’s + guide, the session header chip, or /gitlab-multi-repo.")}</div>
           <div><Button size="sm" onClick={() => nav.openMain()}>{tn("Open Git Multi-Repo Workbench")}</Button></div>
         </div>

@@ -429,7 +429,8 @@ export function SearchView(props: { kind: ItemKind; repo: string; cwd: string; s
             ]}
           />
           <Button size="sm" variant="ghost" icon="sparkles" onClick={() => { setSelected(new Set()); setDialog("triage") }}>{t("Triage")}</Button>
-          <span className="glp-spacer" />
+        </div>
+        <div className="glp-presets glp-quick-filters">
           {presets.map((entry) => (
             <button key={entry.id} type="button" className="glp-preset" data-selected={preset === entry.id ? "" : undefined} onClick={() => apply(entry.query, entry.id)}>
               {t(entry.label)}

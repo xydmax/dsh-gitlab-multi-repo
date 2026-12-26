@@ -25,6 +25,7 @@ import type {
   Thread,
 } from "../shared/types"
 import { run, type Log } from "./exec.ts"
+import { hostRef } from "./account-refs.ts"
 
 type Json = Record<string, any>
 type Viewer = { id: number; username: string; name: string }
@@ -36,6 +37,8 @@ const LOG_LIMIT = 400_000
 export interface GitHubDeps {
   log: Log
   config: { token?: string; tokenEnv?: string }
+  /** Resolve a credential reference: the DSH credential store first, then the launch environment. */
+  readCredential?: (name: string) => Promise<string | undefined>
   reasonOf: (repo: string, number: number) => CloseReason | undefined
   setReason: (repo: string, number: number, reason: CloseReason | undefined) => void
   itemChanged: (repo: string, number: number) => void
@@ -83,10 +86,10 @@ function githubError(path: string, status: number, statusText: string, text: str
   } catch {
     // Plain-text response.
   }
-  if (status === 401) return "GitHub rejected the token. Set GITHUB_TOKEN (or GH_TOKEN) or run `gh auth login`."
+  if (status === 401) return "GitHub rejected the token. Add a token in Settings → Git Multi-Repo Workbench, or set GITHUB_TOKEN (or GH_TOKEN) or run `gh auth login`."
   const limited = isRateLimited({ status, headers } as Response, detail)
   const retry = limited ? retryAfterOf(headers) : undefined
-  if (limited) return `GitHub API rate limit exceeded. Set GITHUB_TOKEN (or GH_TOKEN) or run \`gh auth login\`${retry === undefined ? "" : ` retry-after: ${retry}`}`
+  if (limited) return `GitHub API rate limit exceeded. Add a token in Settings → Git Multi-Repo Workbench, or set GITHUB_TOKEN (or GH_TOKEN) or run \`gh auth login\`${retry === undefined ? "" : ` retry-after: ${retry}`}`
   return `GitHub: ${detail.slice(0, 500) || statusText} (HTTP ${status})${retry === undefined ? "" : ` retry-after: ${retry}`}`
 }
 
@@ -194,15 +197,27 @@ export function createGitHub(deps: GitHubDeps) {
   const remoteCache = new Map<string, Remote>()
   const currentRemoteCache: { value?: Remote } = {}
 
+  const readCredential = deps.readCredential ?? (async (name: string) => process.env[name])
+
   const resolveToken = (host?: string): Promise<string | null> => {
     const key = host ?? ""
     const cached = tokenCache.get(key)
     if (cached && Date.now() - cached.at < 30 * 60_000) return cached.value
     const value = (async () => {
-      const direct = deps.config.token || (deps.config.tokenEnv ? process.env[deps.config.tokenEnv] : undefined) || process.env.GITHUB_TOKEN || process.env.GH_TOKEN
-      if (direct) return direct
+      if (deps.config.token) return deps.config.token
+      if (deps.config.tokenEnv) {
+        const named = await readCredential(deps.config.tokenEnv)
+        if (named) return named
+      }
+      const target = host || "github.com"
+      // Host-specific account first (github.com's own reference is the conventional GITHUB_TOKEN).
+      const own = await readCredential(hostRef("github", target))
+      if (own) return own
+      const global = await readCredential("GITHUB_TOKEN")
+      if (global) return global
+      if (process.env.GH_TOKEN) return process.env.GH_TOKEN
       // gh stores its credential in the OS keychain; asking the CLI avoids reading or copying that file ourselves.
-      const out = await run("gh", ["auth", "token", "--hostname", host || "github.com"], homedir(), { quiet: true, timeout: 8_000 }).catch(() => "")
+      const out = await run("gh", ["auth", "token", "--hostname", target], homedir(), { quiet: true, timeout: 8_000 }).catch(() => "")
       return out.trim() || null
     })()
     tokenCache.set(key, { at: Date.now(), value })
@@ -296,7 +311,7 @@ export function createGitHub(deps: GitHubDeps) {
 
   const graphql = async (remote: Remote, query: string, variables: Record<string, unknown>): Promise<Json> => {
     const token = await resolveToken(remote.host)
-    if (!token) throw new Error("GitHub review threads need a token: set GITHUB_TOKEN (or GH_TOKEN) or run `gh auth login`.")
+    if (!token) throw new Error("GitHub review threads need a token: add one in Settings → Git Multi-Repo Workbench, or set GITHUB_TOKEN (or GH_TOKEN) or run `gh auth login`.")
     const base = apiBaseOf(remote)
     const endpoint = base === "https://api.github.com"
       ? `${base}/graphql`
@@ -740,6 +755,26 @@ export function createGitHub(deps: GitHubDeps) {
     changes,
     searchAny,
     raw: {},
+    /** Drop token-derived caches after a credential change so the next request uses the new token. */
+    resetAuth: () => {
+      tokenCache.clear()
+      viewerCache.clear()
+    },
+    /** What the plugin itself can resolve a token from, without exposing values. */
+    authSources: async (hosts: string[] = ["github.com"]) => {
+      const cliHosts: string[] = []
+      for (const host of hosts) {
+        const out = await run("gh", ["auth", "token", "--hostname", host], homedir(), { quiet: true, timeout: 8_000 }).catch(() => "")
+        if (out.trim()) cliHosts.push(host)
+      }
+      return {
+        config: !!deps.config.token,
+        tokenEnv: deps.config.tokenEnv ?? null,
+        tokenEnvSet: deps.config.tokenEnv ? !!(await readCredential(deps.config.tokenEnv)) : false,
+        env: process.env.GH_TOKEN ? ["GH_TOKEN"] : [],
+        cliHosts,
+      }
+    },
 
     search: async ({ repo, kind, query, cursor }: { repo: string; kind: ItemKind; query: string; cursor: string | null }): Promise<SearchPage> => {
       const remote = remoteFor(repo)
@@ -1111,7 +1146,7 @@ export function createGitHub(deps: GitHubDeps) {
     viewerName: async (repo: string) => {
       const remote = remoteFor(repo)
       const me = await viewer(remote)
-      if (!me.username) throw new Error("GitHub is not signed in. Set GITHUB_TOKEN (or GH_TOKEN) or run `gh auth login` to resolve @me.")
+      if (!me.username) throw new Error("GitHub is not signed in. Add a token in Settings → Git Multi-Repo Workbench, or set GITHUB_TOKEN (or GH_TOKEN) or run `gh auth login` to resolve @me.")
       return me.username
     },
     checkin: async () => {

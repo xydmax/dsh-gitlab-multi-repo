@@ -73,6 +73,7 @@ export function Icon(props: { name: string; size?: number; className?: string; s
       case "circle": return <circle cx="8" cy="8" r="5.3" />
       case "return": return <><path d="M12.5 4.3v4.1H4.3" /><path d="M7 6 4.3 8.4 7 10.8" /></>
       case "shield": return <path d="M8 2.2 13 4v3.4c0 3-2.1 5.3-5 6.4-2.9-1.1-5-3.4-5-6.4V4Z" />
+      case "trash": return <><path d="M2.5 4.2h11" /><path d="M6 4.2V2.8h4v1.4" /><path d="M4.2 4.2l.55 8.5c.03.42.38.75.8.75h4.9c.42 0 .77-.33.8-.75l.55-8.5" /><path d="M6.7 6.9v4.2M9.3 6.9v4.2" /></>
       default: return <circle cx="8" cy="8" r="5.5" />
     }
   }
@@ -107,7 +108,7 @@ export function Button(props: {
   )
 }
 
-export function IconButton(props: { icon: string; label: string; onClick?: (event: React.MouseEvent) => void; disabled?: boolean; pressed?: boolean; className?: string; size?: number }) {
+export function IconButton(props: { icon: string; label: string; onClick?: (event: React.MouseEvent) => void; disabled?: boolean; busy?: boolean; pressed?: boolean; className?: string; size?: number }) {
   return (
     <button
       type="button"
@@ -116,10 +117,11 @@ export function IconButton(props: { icon: string; label: string; onClick?: (even
       title={props.label}
       aria-pressed={props.pressed}
       data-pressed={props.pressed ? "" : undefined}
-      disabled={props.disabled}
+      data-busy={props.busy ? "" : undefined}
+      disabled={props.disabled || props.busy}
       onClick={props.onClick}
     >
-      <Icon name={props.icon} size={props.size ?? 14} />
+      {props.busy ? <span className="glp-spinner" style={{ width: 11, height: 11, borderWidth: 1.5 }} /> : <Icon name={props.icon} size={props.size ?? 14} />}
     </button>
   )
 }

@@ -5,6 +5,7 @@ import { createGitLab } from "./gitlab"
 import { createGitHub } from "./github"
 import { createForge } from "./forge"
 import { createStore } from "./store"
+import { GLOBAL_REF, hostRef, isAccountForge, normalizeHost, type AccountForge } from "./account-refs"
 import type { ApiResponse, Overview } from "../shared/types"
 
 type Ctx = any
@@ -60,6 +61,31 @@ export function apply(ctx: Ctx, config: Config = {}) {
     }
   }
 
+  const credentialService = (): any => ctx.get?.("credentials")
+  /** Resolve a credential reference: the DSH credential store wins, the launch environment is the fallback. */
+  const readCredential = async (name: string): Promise<string | undefined> => {
+    const service = credentialService()
+    if (service?.resolve) {
+      try {
+        const hit = await service.resolve(name)
+        if (hit?.value) return hit.value
+      } catch (error) {
+        log("warn", "credentials.resolve failed", { ref: name, error: error instanceof Error ? error.message : String(error) })
+      }
+    }
+    return process.env[name] || undefined
+  }
+
+  // Hosts the account manager should list: remotes the panel has resolved, plus whatever the
+  // client remembers (DSH's credential store cannot enumerate references by itself).
+  const seenHosts = new Map<string, { forge: AccountForge; host: string }>()
+  const noteHost = (forge: AccountForge, host: string) => {
+    const clean = normalizeHost(host)
+    if (clean) seenHosts.set(`${forge}:${clean}`, { forge, host: clean })
+  }
+  if (config.host) noteHost("gitlab", config.host)
+  if (config.githubHost) noteHost("github", config.githubHost)
+
   const git = createGit({
     log,
     emitChanged: (event) => broadcast({ type: "changed", ...event }),
@@ -78,6 +104,7 @@ export function apply(ctx: Ctx, config: Config = {}) {
   })
   const gitlab = createGitLab({
     log,
+    readCredential,
     config: {
       token: config.token,
       tokenEnv: config.tokenEnv,
@@ -99,6 +126,7 @@ export function apply(ctx: Ctx, config: Config = {}) {
 
   const github = createGitHub({
     log,
+    readCredential,
     config: {
       token: config.githubToken,
       tokenEnv: config.githubTokenEnv,
@@ -126,6 +154,7 @@ export function apply(ctx: Ctx, config: Config = {}) {
       return result
     }
     forge.rememberRemote(result.remote)
+    if (result.remote.provider === "github" || result.remote.provider === "gitlab") noteHost(result.remote.provider, result.remote.host)
     try {
       await forge.viewer(result.remote)
       result.gitlab = null
@@ -137,13 +166,161 @@ export function apply(ctx: Ctx, config: Config = {}) {
 
   const withRemote = async (cwd: string) => {
     const remote = await git.remote(cwd)
-    if (remote) forge.rememberRemote(remote)
+    if (remote) {
+      forge.rememberRemote(remote)
+      if (remote.provider === "github" || remote.provider === "gitlab") noteHost(remote.provider, remote.host)
+    }
     return remote
+  }
+
+  // ---- Accounts: per-host tokens in the DSH credential store --------------------------------
+  // A token belongs to a host (a GitLab or GitHub instance), not to a repository: every
+  // checkout whose remote points at the same host shares its token. The store holds one
+  // reference per host (GITLAB_TOKEN_GITLAB_HZLINKS_NET, GITHUB_TOKEN_GHE_EXAMPLE_COM, ...)
+  // plus the global fallback GITLAB_TOKEN / GITHUB_TOKEN.
+
+  type CredentialStatus = { configured: boolean; source: string | null; masked: string | null; writable: boolean }
+
+  const describeCredential = async (ref: string): Promise<CredentialStatus> => {
+    const service = credentialService()
+    if (!service?.describe) return { configured: false, source: null, masked: null, writable: false }
+    try {
+      const described = await service.describe(ref)
+      return {
+        configured: !!described?.configured,
+        source: described?.source ?? null,
+        masked: described?.masked ?? null,
+        writable: !!described?.writable,
+      }
+    } catch (error) {
+      log("warn", "credentials.describe failed", { ref, error: error instanceof Error ? error.message : String(error) })
+      return { configured: false, source: null, masked: null, writable: false }
+    }
+  }
+
+  const mergeHosts = (hosts: unknown) => {
+    if (!Array.isArray(hosts)) return
+    for (const entry of hosts) {
+      if (!entry || typeof entry !== "object") continue
+      const { forge, host } = entry as { forge?: unknown; host?: unknown }
+      if (isAccountForge(forge)) noteHost(forge, String(host ?? ""))
+    }
+  }
+
+  const accountStatus = async (params: { hosts?: unknown } = {}) => {
+    mergeHosts(params.hosts)
+    // The public hosts are always offered; the rest comes from seen remotes and CLI logins.
+    noteHost("github", "github.com")
+    noteHost("gitlab", "gitlab.com")
+
+    let gitlabSources: any = null
+    let githubSources: any = null
+    try {
+      gitlabSources = (await (gitlab as any).authSources?.()) ?? null
+    } catch (error) {
+      log("warn", "authSources failed", { forge: "gitlab", error: error instanceof Error ? error.message : String(error) })
+    }
+    for (const host of gitlabSources?.cliHosts ?? []) noteHost("gitlab", host)
+
+    // gh logins are per host: ask about the GitHub hosts already known.
+    const githubHostNames = [...seenHosts.values()].filter((entry) => entry.forge === "github").map((entry) => entry.host)
+    try {
+      githubSources = (await (github as any).authSources?.(githubHostNames)) ?? null
+    } catch (error) {
+      log("warn", "authSources failed", { forge: "github", error: error instanceof Error ? error.message : String(error) })
+    }
+    for (const host of githubSources?.cliHosts ?? []) noteHost("github", host)
+
+    const global = {
+      github: { ref: GLOBAL_REF.github, ...(await describeCredential(GLOBAL_REF.github)) },
+      gitlab: { ref: GLOBAL_REF.gitlab, ...(await describeCredential(GLOBAL_REF.gitlab)) },
+    }
+
+    const hosts: unknown[] = []
+    for (const { forge: name, host } of seenHosts.values()) {
+      const ref = hostRef(name, host)
+      const own = await describeCredential(ref)
+      const cliHosts: string[] = (name === "gitlab" ? gitlabSources?.cliHosts : githubSources?.cliHosts) ?? []
+      const cli = cliHosts.includes(host)
+      const sources = name === "gitlab" ? gitlabSources : githubSources
+      const config = !!(sources?.config || sources?.tokenEnvSet)
+      const env: string[] = sources?.env ?? []
+
+      let effective: "config" | "host" | "cli" | "global" | "env" | "none" = "none"
+      if (config) effective = "config"
+      else if (own.configured) effective = "host"
+      else if (name === "gitlab") {
+        if (cli) effective = "cli"
+        else if (global[name].configured) effective = "global"
+        else if (env.length) effective = "env"
+      } else {
+        if (global[name].configured) effective = "global"
+        else if (env.length) effective = "env"
+        else if (cli) effective = "cli"
+      }
+
+      hosts.push({
+        forge: name,
+        host,
+        ref,
+        configured: own.configured,
+        source: own.source,
+        masked: own.masked,
+        saved: own.configured && own.source === "file",
+        cli,
+        effective,
+        env,
+      })
+    }
+
+    const primary = (host: string) => host === "github.com" || host === "gitlab.com" ? 0 : 1
+    hosts.sort((a: any, b: any) => a.forge === b.forge ? primary(a.host) - primary(b.host) || a.host.localeCompare(b.host) : a.forge === "github" ? -1 : 1)
+
+    return { store: !!credentialService()?.describe, hosts, global }
+  }
+
+  const resetAuth = (forge: string) => {
+    if (forge === "gitlab") (gitlab as any).resetAuth?.()
+    else if (forge === "github") (github as any).resetAuth?.()
+  }
+
+  const accountTarget = (params: { forge?: unknown; host?: unknown }): { forge: AccountForge; host: string | null; ref: string } => {
+    if (!isAccountForge(params.forge)) throw new Error("Unknown account.")
+    const raw = params.host
+    if (raw === undefined || raw === null || raw === "") return { forge: params.forge, host: null, ref: GLOBAL_REF[params.forge] }
+    const host = normalizeHost(raw)
+    if (!host) throw new Error("Enter a hostname such as gitlab.example.com.")
+    return { forge: params.forge, host, ref: hostRef(params.forge, host) }
+  }
+
+  const accountSave = async (params: { forge?: unknown; host?: unknown; token?: unknown; hosts?: unknown }) => {
+    const service = credentialService()
+    if (!service?.set || !service?.describe) throw new Error("This DSH installation has no credential store, so a token cannot be saved here. Set GITHUB_TOKEN / GITLAB_TOKEN in the environment instead.")
+    const target = accountTarget(params)
+    const value = String(params.token ?? "").trim()
+    if (!value) throw new Error("Paste a token first.")
+    if (!/^[\x21-\x7E]+$/.test(value)) throw new Error("A token can only contain printable ASCII characters with no spaces.")
+    await service.set(target.ref, value)
+    if (target.host) noteHost(target.forge, target.host)
+    resetAuth(target.forge)
+    return accountStatus({ hosts: params.hosts })
+  }
+
+  const accountClear = async (params: { forge?: unknown; host?: unknown; hosts?: unknown }) => {
+    const service = credentialService()
+    if (!service?.unset) throw new Error("This DSH installation has no credential store.")
+    const target = accountTarget(params)
+    await service.unset(target.ref)
+    resetAuth(target.forge)
+    return accountStatus({ hosts: params.hosts })
   }
 
   const api: Record<string, (params: any) => Promise<unknown>> = {
     ...(agent.methods as unknown as Record<string, (params: any) => Promise<unknown>>),
     overview,
+    accountStatus,
+    accountSave,
+    accountClear,
     repositories: async ({ cwd }) => git.repositories(cwd),
     mrs: async ({ cwd, fresh }) => {
       if (!await git.factsOf(cwd)) return { error: "This repository is not available. Reopen its parent repository and select another checkout.", items: [] }
