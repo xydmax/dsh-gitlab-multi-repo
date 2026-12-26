@@ -508,7 +508,7 @@ export function TextArea(props: {
 export function Empty(props: { icon?: string; children: ReactNode; inline?: boolean }) {
   return (
     <div className="glp-empty" data-inline={props.inline ? "" : undefined}>
-      {props.icon ? <Icon name={props.icon} size={20} /> : null}
+      {props.icon ? <span className="glp-empty-icon"><Icon name={props.icon} size={22} /></span> : null}
       <span>{props.children}</span>
     </div>
   )
