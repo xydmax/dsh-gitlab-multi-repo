@@ -274,17 +274,19 @@ export const styles = String.raw`
 .glp-graph-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 3px 8px 3px 0; }
 .glp-graph-subject { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .glp-graph-meta { color: var(--glp-text-3); font-size: 10.5px; white-space: nowrap; flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
-.glp-ref { display: inline-flex; align-items: center; height: 15px; padding: 0 5px; border-radius: 3px; font-size: 9.5px; line-height: 1; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
+.glp-ref { display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 6px; border: 0.5px solid transparent; border-radius: 5px; font-size: 10px; font-weight: 550; line-height: 1; max-width: 128px; overflow: hidden; white-space: nowrap; flex: none; }
+.glp-ref > svg { flex: none; opacity: 0.8; }
+.glp-ref-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .glp-commit-refs { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; min-width: 0; padding-bottom: 1px; }
 .glp-commit-summary { flex-wrap: nowrap; gap: 4px; }
 .glp-commit-summary > .glp-commit-refs { flex: none; flex-wrap: nowrap; padding-bottom: 0; }
 .glp-commit-message { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
 .glp-commit-detail-refs { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; flex: none; max-width: 55%; padding-top: 3px; }
 .glp-commit-message > .glp-md { flex: 1; min-width: 0; padding-top: 3px; }
-.glp-ref[data-kind="head"] { background: var(--glp-accent); color: #fff; }
-.glp-ref[data-kind="local"] { background: var(--glp-accent-soft); color: var(--glp-accent); }
-.glp-ref[data-kind="remote"] { background: var(--glp-panel-3); color: var(--glp-text-2); }
-.glp-ref[data-kind="tag"] { background: color-mix(in oklab, var(--glp-warn) 18%, var(--glp-panel)); color: var(--glp-warn); }
+.glp-ref[data-kind="head"] { background: var(--glp-accent); color: #fff; letter-spacing: 0.02em; }
+.glp-ref[data-kind="local"] { background: var(--glp-accent-soft); color: var(--glp-accent); border-color: color-mix(in oklab, var(--glp-accent) 28%, transparent); }
+.glp-ref[data-kind="remote"] { background: var(--glp-panel); color: var(--glp-text-2); border-color: var(--glp-border); }
+.glp-ref[data-kind="tag"] { background: color-mix(in oklab, var(--glp-warn) 12%, var(--glp-panel)); color: var(--glp-warn); border-color: color-mix(in oklab, var(--glp-warn) 35%, transparent); }
 .glp-commit-detail { padding: 8px 10px; background: var(--glp-panel-2); border-bottom: 0.5px solid var(--glp-border); display: flex; flex-direction: column; gap: 6px; }
 .glp-commit-detail-actions { display: flex; gap: 4px; flex-wrap: wrap; }
 .glp-commit-files { display: flex; flex-direction: column; gap: 1px; }

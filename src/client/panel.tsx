@@ -912,8 +912,13 @@ function GraphCell(props: { row: GraphRow | undefined }) {
 }
 
 function RefTag(props: { name: string; kind: string }) {
-  const label = props.name.replace(/^origin\//, "origin/")
-  return <span className="glp-ref" data-kind={props.kind} title={props.name}>{label}</span>
+  const icon = props.kind === "tag" ? "tag" : props.kind === "local" || props.kind === "remote" ? "branch" : undefined
+  return (
+    <span className="glp-ref" data-kind={props.kind} title={props.name}>
+      {icon ? <Icon name={icon} size={9} /> : null}
+      <span className="glp-ref-label">{props.name}</span>
+    </span>
+  )
 }
 
 /** Only the HEAD decoration on the current commit is shown; stale detached HEAD markers are hidden. */
