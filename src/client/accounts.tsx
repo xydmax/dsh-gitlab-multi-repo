@@ -15,6 +15,8 @@ export interface HostAccount {
   cli: boolean
   effective: "config" | "host" | "cli" | "global" | "env" | "none"
   env: string[]
+  /** The GitLab personal-access-token page path this host serves. */
+  tokenPath?: string
 }
 
 export interface CredentialInfo {
@@ -98,8 +100,8 @@ function hostKey(forge: string, host: string) {
 }
 
 /** The token-creation page of the host: GitLab asks for the api scope, GitHub for repo / read:org. */
-function createTokenUrl(forge: "github" | "gitlab", host: string): string {
-  if (forge === "gitlab") return `https://${host}/-/profile/personal_access_tokens?name=DSH%20Git%20Multi-Repo&scopes=api`
+function createTokenUrl(forge: "github" | "gitlab", host: string, tokenPath?: string): string {
+  if (forge === "gitlab") return `https://${host}${tokenPath ?? "/-/user_settings/personal_access_tokens"}?name=DSH%20Git%20Multi-Repo&scopes=api`
   return `https://${host}/settings/tokens/new?description=DSH%20Git%20Multi-Repo&scopes=repo,read:org`
 }
 
@@ -313,7 +315,7 @@ export function AccountsPanel(props: { onChanged?: () => void }) {
               <Button size="sm" onClick={() => setEditing(null)}>{tn("Cancel")}</Button>
             </div>
             <div className="glp-row">
-              <Button size="sm" icon="external" onClick={() => openExternal(createTokenUrl(host.forge, host.host))}>{tn("Create a token")}</Button>
+              <Button size="sm" icon="external" onClick={() => openExternal(createTokenUrl(host.forge, host.host, host.tokenPath))}>{tn("Create a token")}</Button>
               <span className="glp-faint" style={{ fontSize: 11 }}>{tn("Credential ref")}: <code>{host.ref}</code></span>
             </div>
           </div>

@@ -208,6 +208,27 @@ export function apply(ctx: Ctx, config: Config = {}) {
     }
   }
 
+  // GitLab moved the personal-access-token page from `/-/profile/...` to
+  // `/-/user_settings/...`. gitlab.com serves only the new route, many
+  // self-managed instances still serve the old one, and versions that have
+  // both keep the old page working (it redirects to the new one once retired),
+  // so the legacy path wins whenever it answers. Probe it once per host: it
+  // redirects to sign-in when it exists and 404s when only the new route does.
+  const tokenPagePaths = new Map<string, Promise<string>>()
+  const gitlabTokenPath = (host: string): Promise<string> => {
+    const current = "/-/user_settings/personal_access_tokens"
+    const legacy = "/-/profile/personal_access_tokens"
+    if (host === "gitlab.com") return Promise.resolve(current)
+    let path = tokenPagePaths.get(host)
+    if (!path) {
+      path = fetch(`https://${host}${legacy}`, { redirect: "manual", signal: AbortSignal.timeout(10_000) })
+        .then((response) => (response.status === 404 ? current : legacy))
+        .catch(() => legacy)
+      tokenPagePaths.set(host, path)
+    }
+    return path
+  }
+
   const accountStatus = async (params: { hosts?: unknown } = {}) => {
     mergeHosts(params.hosts)
     // The public hosts are always offered; the rest comes from seen remotes and CLI logins.
@@ -271,6 +292,7 @@ export function apply(ctx: Ctx, config: Config = {}) {
         cli,
         effective,
         env,
+        tokenPath: name === "gitlab" ? await gitlabTokenPath(host) : undefined,
       })
     }
 
