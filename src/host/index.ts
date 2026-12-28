@@ -5,6 +5,7 @@ import { createGitLab } from "./gitlab"
 import { createGitHub } from "./github"
 import { createForge } from "./forge"
 import { createStore } from "./store"
+import { environmentDirectories } from "./environment"
 import { GLOBAL_REF, hostRef, isAccountForge, normalizeHost, type AccountForge } from "./account-refs"
 import type { ApiResponse, Overview } from "../shared/types"
 
@@ -321,7 +322,7 @@ export function apply(ctx: Ctx, config: Config = {}) {
     accountStatus,
     accountSave,
     accountClear,
-    repositories: async ({ cwd }) => git.repositories(cwd),
+    repositories: async ({ cwd, sessionId }) => git.repositories(cwd, environmentDirectories(ctx, sessionId) ?? undefined),
     mrs: async ({ cwd, fresh }) => {
       if (!await git.factsOf(cwd)) return { error: "This repository is not available. Reopen its parent repository and select another checkout.", items: [] }
       const remote = await withRemote(cwd)

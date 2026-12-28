@@ -7,6 +7,8 @@ export interface RepositoryChoice {
   root: string
   /** `workspace` is the current folder when it is not itself a Git checkout; `child` is a Git checkout found directly inside it. */
   kind: "root" | "submodule" | "workspace" | "child"
+  /** Set on entries contributed by a workspace environment directory rather than the session folder. */
+  origin?: "environment"
   /** Registered, mounted Git submodule whose checkout is missing. */
   missing?: boolean
   /** A linked root worktree containing this submodule cannot use the parent's gitfile. */

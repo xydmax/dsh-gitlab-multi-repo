@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs"
+import { existsSync, realpathSync } from "node:fs"
 import { readdir, readFile, realpath } from "node:fs/promises"
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 import { arg, batched, pathspec, run, type Log } from "./exec.ts"
@@ -44,6 +44,19 @@ export function createGit(deps: GitDeps) {
   const git = (cwd: string, args: readonly string[], signal?: AbortSignal) => run("git", args, cwd, { signal, timeout: TIMEOUT })
   const probe = (cwd: string, args: readonly string[], signal?: AbortSignal) =>
     run("git", args, cwd, { signal, quiet: true, timeout: TIMEOUT }).catch(() => "")
+
+  /**
+   * The physical long-path spelling of a directory. Windows may hand the session
+   * a short-name (8.3) spelling that `git rev-parse` does not echo back, so the
+   * plain comparison alone would reject real checkouts.
+   */
+  const physicalPath = (dir: string) => {
+    try {
+      return realpathSync.native(dir)
+    } catch {
+      return dir
+    }
+  }
 
   const fact = <T>(key: string, read: () => Promise<T>): Promise<T> => {
     const known = facts.get(key)
@@ -171,13 +184,15 @@ export function createGit(deps: GitDeps) {
       const candidate = join(workspace, entry.name)
       if (!existsSync(join(candidate, ".git"))) continue
       const top = (await probe(candidate, ["rev-parse", "--show-toplevel"])).trim()
-      if (!top || !sameRepositoryPath(top, candidate)) continue
+      if (!top) continue
+      if (!sameRepositoryPath(top, candidate) && !sameRepositoryPath(top, physicalPath(candidate))) continue
       choices.push({ cwd: top, name: entry.name, root: top, kind: "child" })
     }
     return [choices[0], ...choices.slice(1).sort((a, b) => a.name.localeCompare(b.name))]
   }
 
-  const repositories = async (cwd: string): Promise<RepositoryChoice[]> => {
+  /** The session directory's own inventory: root repository plus submodules, or the folder of checkouts it is. */
+  const sessionRepositories = async (cwd: string): Promise<RepositoryChoice[]> => {
     const found = await factsOf(cwd)
     if (!found) return workspaceRepositories(cwd)
     const root = await realpath(found.root).catch(() => resolve(found.root))
@@ -207,6 +222,40 @@ export function createGit(deps: GitDeps) {
       return choice
     }))
     return [rootChoice, ...choices]
+  }
+
+  /**
+   * The repository inventory the panel may switch between. `cwd` is the session
+   * directory; `extras` are additional environment directories (DSH 0.4
+   * workspaces may list several), each contributing itself when it is a
+   * checkout or its direct subfolder repositories otherwise. Duplicates across
+   * directories collapse; without `extras` this is the session directory's
+   * inventory alone.
+   */
+  const repositories = async (cwd: string, extras?: readonly string[]): Promise<RepositoryChoice[]> => {
+    const choices = await sessionRepositories(cwd)
+    if (!extras?.length) return choices
+    const merged: RepositoryChoice[] = []
+    const seen: string[] = []
+    const push = (choice: RepositoryChoice) => {
+      if (seen.some((path) => sameRepositoryPath(path, choice.cwd))) return
+      seen.push(choice.cwd)
+      merged.push(choice)
+    }
+    choices.forEach(push)
+    const cwdPhysical = physicalPath(cwd)
+    for (const extra of extras) {
+      if (!extra || !existsSync(resolve(extra))) continue
+      if (sameRepositoryPath(extra, cwd) || sameRepositoryPath(physicalPath(extra), cwdPhysical)) continue
+      const found = await factsOf(extra)
+      if (found) {
+        // An environment directory that is itself a checkout contributes that repository.
+        push({ cwd: found.root, name: basename(found.root), root: found.root, kind: "child", origin: "environment" })
+      } else {
+        for (const choice of await workspaceRepositories(extra)) push({ ...choice, origin: "environment" })
+      }
+    }
+    return merged
   }
 
   const ensurePushed = async (cwd: string) => {

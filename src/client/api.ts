@@ -44,7 +44,7 @@ export async function rpc<T = unknown>(method: string, params: Record<string, un
 
 export const api = {
   overview: (cwd: string) => rpc<Overview | null>("overview", { cwd }),
-  repositories: (cwd: string) => rpc<RepositoryChoice[]>("repositories", { cwd }),
+  repositories: (cwd: string, sessionId?: string) => rpc<RepositoryChoice[]>("repositories", { cwd, sessionId }),
   branches: (cwd: string) => rpc<Branch[]>("branches", { cwd }),
   log: (cwd: string, scope: "current" | "local" | "all", limit: number) => rpc<Commit[]>("log", { cwd, scope, limit }),
   show: (cwd: string, hash: string) => rpc<CommitDetails>("show", { cwd, hash }),
@@ -70,7 +70,7 @@ export const api = {
 
 export const keys = {
   overview: (cwd: string) => ["overview", cwd] as const,
-  repositories: (cwd: string) => ["repositories", cwd] as const,
+  repositories: (cwd: string, sessionId?: string) => ["repositories", cwd, sessionId ?? ""] as const,
   branches: (cwd: string) => ["branches", cwd] as const,
   log: (cwd: string, scope: string) => ["log", cwd, scope] as const,
   show: (cwd: string, hash: string) => ["show", cwd, hash] as const,
@@ -101,10 +101,10 @@ export function useOverview(cwd: string, options: { poll?: number; enabled?: boo
   })
 }
 
-export function useRepositories(cwd: string) {
+export function useRepositories(cwd: string, sessionId?: string) {
   return useQuery({
-    queryKey: keys.repositories(cwd),
-    queryFn: () => api.repositories(cwd),
+    queryKey: keys.repositories(cwd, sessionId),
+    queryFn: () => api.repositories(cwd, sessionId),
     enabled: !!cwd,
     staleTime: 2_000,
   })

@@ -39,7 +39,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
       rememberRepoChoice(key, directory)
     },
   }
-  const repositories = useRepositories(props.cwd)
+  const repositories = useRepositories(props.cwd, props.sessionId)
   const currentRepo = resolveRepositoryChoice(repositories.data, selection.selected)
   const hasChildRepository = repositories.data?.some((repo) => repo.kind === "child") ?? false
   // The Host inventory is the allow-list: only a listed, selectable checkout may receive Git reads or writes.
@@ -183,7 +183,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
     return (
       <Shell>
         <div className="glp-topbar">
-          <RepositorySwitcher cwd={props.cwd} canSwitch={false} current={currentRepo} onSelect={selection.select} onRefresh={refreshRepositories} />
+          <RepositorySwitcher sessionId={props.sessionId} cwd={props.cwd} canSwitch={false} current={currentRepo} onSelect={selection.select} onRefresh={refreshRepositories} />
           <div className="glp-empty" data-inline style={{ padding: "4px 6px", gap: 6 }}><Spinner /><span>{selection.selected ? t("Checking submodule…") : t("Checking repository…")}</span></div>
         </div>
       </Shell>
@@ -194,7 +194,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
     return (
       <Shell>
         <div className="glp-topbar">
-          <RepositorySwitcher cwd={props.cwd} recovery canSwitch={!busy && !!currentRepo} current={currentRepo} onSelect={(dir) => { selection.select(dir); setPage(undefined) }} onRefresh={refreshRepositories} />
+          <RepositorySwitcher sessionId={props.sessionId} cwd={props.cwd} recovery canSwitch={!busy && !!currentRepo} current={currentRepo} onSelect={(dir) => { selection.select(dir); setPage(undefined) }} onRefresh={refreshRepositories} />
         </div>
         <div className="glp-empty">
           <Icon name="warning" size={20} />
@@ -211,7 +211,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
     return (
       <Shell>
         <div className="glp-topbar">
-          <RepositorySwitcher cwd={props.cwd} canSwitch={!busy && !!currentRepo} current={currentRepo} onSelect={(dir) => { selection.select(dir); setPage(undefined) }} onRefresh={refreshRepositories} />
+          <RepositorySwitcher sessionId={props.sessionId} cwd={props.cwd} canSwitch={!busy && !!currentRepo} current={currentRepo} onSelect={(dir) => { selection.select(dir); setPage(undefined) }} onRefresh={refreshRepositories} />
         </div>
         <div className="glp-empty"><Icon name="branch" size={22} /><span>{selection.selected ? t("This repository is not available.") : currentRepo?.kind === "workspace" ? hasChildRepository ? t("Choose a Git repository from the selector above.") : t("No repositories found in this folder.") : t("Not a git repository")}</span></div>
       </Shell>
@@ -229,7 +229,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
   return (
     <div className="glp-root" data-glp="" data-glp-root>
       <div className="glp-topbar">
-        <RepositorySwitcher cwd={props.cwd} canSwitch={!busy && !!currentRepo} current={currentRepo} onSelect={(dir) => {
+        <RepositorySwitcher sessionId={props.sessionId} cwd={props.cwd} canSwitch={!busy && !!currentRepo} current={currentRepo} onSelect={(dir) => {
           if (dir !== selection.selected) setPage(undefined)
           selection.select(dir)
         }} onRefresh={refreshRepositories} />

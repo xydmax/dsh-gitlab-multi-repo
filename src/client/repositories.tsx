@@ -20,6 +20,7 @@ export function useRepositorySelection(sessionId: string, cwd: string) {
 }
 
 export interface RepositorySwitcherProps {
+  sessionId: string
   cwd: string
   current?: RepositoryChoice
   canSwitch: boolean
@@ -29,7 +30,7 @@ export interface RepositorySwitcherProps {
 }
 
 export function RepositorySwitcher(props: RepositorySwitcherProps) {
-  const repositories = useRepositories(props.cwd)
+  const repositories = useRepositories(props.cwd, props.sessionId)
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -107,10 +108,40 @@ export function RepositorySwitcher(props: RepositorySwitcherProps) {
     props.onSelect(repo.kind === "workspace" || sameRepositoryPath(repo.cwd, props.cwd) ? props.cwd : repo.cwd)
   }
   const label = props.current?.name ?? (repositories.isLoading ? t("Loading repositories…") : t("Repository"))
-  const workspaceInventory = repositories.data?.some((repo) => repo.kind === "workspace") ?? false
+  const localRepositories = repositories.data?.filter((repo) => repo.origin !== "environment") ?? []
+  const environmentRepositories = repositories.data?.filter((repo) => repo.origin === "environment") ?? []
+  const workspaceInventory = localRepositories.some((repo) => repo.kind === "workspace")
   const hasRepository = repositories.data?.some((repo) => repo.kind !== "workspace") ?? false
   const unavailable = props.current?.unavailable
   const disabled = !props.canSwitch || !!unavailable
+  const row = (repo: RepositoryChoice) => (
+    <button
+      key={repo.cwd}
+      type="button"
+      className="glp-menu-item glp-repository-option"
+      role="menuitemradio"
+      aria-checked={sameRepositoryPath(props.current?.cwd ?? props.cwd, repo.cwd)}
+      data-selected={sameRepositoryPath(props.current?.cwd ?? props.cwd, repo.cwd) ? "" : undefined}
+      title={repo.root}
+      disabled={!repositorySelectable(repo)}
+      onClick={() => { if (props.canSwitch && repositorySelectable(repo)) pick(repo) }}
+    >
+      <span className="glp-repository-option-icon">
+        <Icon name={repo.kind === "submodule" || repo.kind === "child" ? "gitlab" : "folder"} size={12} />
+      </span>
+      <span className="glp-col" style={{ flex: 1, gap: 1 }}>
+        <span className="glp-repository-option-label glp-ellipsis" title={repo.name} style={{ fontSize: 12 }}>{repo.name}</span>
+        {repo.kind === "submodule"
+          ? <span className="glp-faint" style={{ fontSize: 10.5 }}>{repo.unavailable ? t("Submodule unavailable") : repo.missing ? t("Submodule not checked out") : t("Git submodule")}</span>
+          : repo.kind === "child"
+            ? <span className="glp-faint" style={{ fontSize: 10.5 }}>{repo.origin === "environment" ? t("Git repository in an environment directory") : t("Git repository in subfolder")}</span>
+            : repo.kind === "workspace"
+              ? <span className="glp-faint" style={{ fontSize: 10.5 }}>{repo.origin === "environment" ? t("Environment directory") : t("Workspace folder")}</span>
+              : null}
+      </span>
+      {sameRepositoryPath(props.current?.cwd ?? props.cwd, repo.cwd) && props.canSwitch ? <Icon name="check" size={12} style={{ flex: "none", marginTop: 2 }} /> : null}
+    </button>
+  )
   return (
     <>
       <div className="glp-repo glp-row">
@@ -174,34 +205,9 @@ export function RepositorySwitcher(props: RepositorySwitcherProps) {
               >
                 <div role="group" aria-label={t("Repository")}>
                   <div className="glp-picker-group">{workspaceInventory ? t("Repositories in this folder") : t("Current repository")}</div>
-                  {repositories.data?.map((repo) => (
-                    <button
-                      key={repo.cwd}
-                      type="button"
-                      className="glp-menu-item glp-repository-option"
-                      role="menuitemradio"
-                      aria-checked={sameRepositoryPath(props.current?.cwd ?? props.cwd, repo.cwd)}
-                      data-selected={sameRepositoryPath(props.current?.cwd ?? props.cwd, repo.cwd) ? "" : undefined}
-                      title={repo.root}
-                      disabled={!repositorySelectable(repo)}
-                      onClick={() => { if (props.canSwitch && repositorySelectable(repo)) pick(repo) }}
-                    >
-                      <span className="glp-repository-option-icon">
-                        <Icon name={repo.kind === "submodule" || repo.kind === "child" ? "gitlab" : "folder"} size={12} />
-                      </span>
-                      <span className="glp-col" style={{ flex: 1, gap: 1 }}>
-                        <span className="glp-repository-option-label glp-ellipsis" title={repo.name} style={{ fontSize: 12 }}>{repo.name}</span>
-                        {repo.kind === "submodule"
-                          ? <span className="glp-faint" style={{ fontSize: 10.5 }}>{repo.unavailable ? t("Submodule unavailable") : repo.missing ? t("Submodule not checked out") : t("Git submodule")}</span>
-                          : repo.kind === "child"
-                            ? <span className="glp-faint" style={{ fontSize: 10.5 }}>{t("Git repository in subfolder")}</span>
-                            : repo.kind === "workspace"
-                              ? <span className="glp-faint" style={{ fontSize: 10.5 }}>{t("Workspace folder")}</span>
-                              : null}
-                      </span>
-                      {sameRepositoryPath(props.current?.cwd ?? props.cwd, repo.cwd) && props.canSwitch ? <Icon name="check" size={12} style={{ flex: "none", marginTop: 2 }} /> : null}
-                    </button>
-                  ))}
+                  {localRepositories.map(row)}
+                  {environmentRepositories.length > 0 ? <div className="glp-picker-group">{t("Environment directories")}</div> : null}
+                  {environmentRepositories.map(row)}
                   {repositories.isLoading ? <div className="glp-empty glp-repository-option" data-inline style={{ padding: 12, gap: 6 }}><Spinner />{t("Loading repositories…")}</div> : null}
                   {!repositories.isLoading && repositories.error ? <div className="glp-alert" data-tone="error"><span>{errorText(repositories.error)}</span><IconButton icon="refresh" label={t("Refresh")} onClick={() => void repositories.refetch()} /></div> : null}
                   {!repositories.isLoading && !repositories.error && !hasRepository ? <div className="glp-faint" style={{ padding: 10 }}>{t("No repositories found.")}</div> : null}
