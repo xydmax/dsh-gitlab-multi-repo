@@ -1,6 +1,6 @@
 {
   "name": "dsh-gitlab-multi-repo",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "description": "GitHub and GitLab side panel for DeepSeek Harness with automatic remote detection and switching between a repository and its registered submodules.",
   "keywords": [
     "deepseek-harness",
@@ -58,7 +58,7 @@
     }
   },
   "engines": {
-    "dsh": ">=0.3.0-rc.2 <0.4.0"
+    "dsh": ">=0.3.0-rc.2 <0.5.0"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
