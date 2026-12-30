@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react"
 import { issueBranchName, withClosing } from "../shared/core"
-import type { Branch, CloseReason, CreateTagResult, Item, ItemKind, Label, MergeRequest, Overview, RepoMeta } from "../shared/types"
+import type { Branch, CloseReason, CreateTagResult, Item, ItemKind, Label, MergeRequest, Overview, RepoMeta, StashEntry } from "../shared/types"
 import type { SavedReply, SavedSearch, Prefs } from "./api"
 import { api, errorText, getPrefs, keys, openSessionAt, pluginCtx, queryClient, rpc, startAgentSession, toast, updatePrefs, useBranches, useMeta, usePrefs } from "./api"
-import { getForge, itemSigil, t } from "./i18n"
+import { formatDate, getForge, itemSigil, t } from "./i18n"
 import { confirmDialog } from "./confirm"
 import { Button, Checkbox, Icon, InlineError, LabelChip, Markdown, Menu, Modal, Pill, Segmented, Spinner, TextArea, copyText, type MenuEntry } from "./ui"
 
@@ -1369,4 +1369,153 @@ export function assignLabelText(labels: Label[]) {
 
 export function itemStateLabel(state: string) {
   return state === "MERGED" ? t("Merged") : state === "CLOSED" ? t("Closed") : t("Open")
+}
+
+export function StashDialog(props: { open: boolean; cwd: string; changes: number; onClose: () => void; onDone: () => void }) {
+  const [message, setMessage] = useState("")
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (props.open) {
+      setMessage("")
+      setBusy(false)
+    }
+  }, [props.open])
+  return (
+    <Modal
+      open={props.open}
+      title={t("Stash changes")}
+      onClose={props.onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={props.onClose}>{t("Cancel")}</Button>
+          <Button
+            variant="primary"
+            busy={busy}
+            disabled={props.changes === 0}
+            onClick={async () => {
+              setBusy(true)
+              try {
+                await rpc("stash", { cwd: props.cwd, message })
+                toast({ tone: "success", title: t("Stashed") })
+                props.onClose()
+                props.onDone()
+              } catch (error) {
+                errorToast(error)
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            {t("Stash")}
+          </Button>
+        </>
+      }
+    >
+      <input className="glp-input" autoFocus placeholder={t("Message (optional)")} value={message} onChange={(event) => setMessage(event.target.value)} />
+      <div className="glp-dim">{t("Files with changes ({count}) will be stashed, including untracked files.", { count: props.changes })}</div>
+    </Modal>
+  )
+}
+
+export function StashListDialog(props: { open: boolean; cwd: string; onClose: () => void; onDone: () => void }) {
+  const [entries, setEntries] = useState<StashEntry[] | undefined>(undefined)
+  const [error, setError] = useState<unknown>(undefined)
+  const [busy, setBusy] = useState<string | undefined>(undefined)
+  const [viewing, setViewing] = useState<{ ref: string; patch: string } | undefined>(undefined)
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (!props.open) return
+    setEntries(undefined)
+    setError(undefined)
+    setBusy(undefined)
+    setViewing(undefined)
+    let alive = true
+    rpc<StashEntry[]>("stashList", { cwd: props.cwd })
+      .then((list) => { if (alive) setEntries(list) })
+      .catch((cause) => { if (alive) setError(cause) })
+    return () => { alive = false }
+  }, [props.open, props.cwd, tick])
+
+  /** Runs one stash mutation, toasts on success, then reloads the list and refreshes the panel counts. */
+  const run = async (id: string, ref: string, work: () => Promise<unknown>, success: string) => {
+    if (busy) return
+    setBusy(id)
+    try {
+      await work()
+      toast({ tone: "success", title: t(success) })
+      setTick((value) => value + 1)
+      props.onDone()
+    } catch (cause) {
+      errorToast(cause)
+    } finally {
+      setBusy(undefined)
+    }
+  }
+
+  return (
+    <Modal
+      open={props.open}
+      title={t("Stashes")}
+      width={620}
+      onClose={props.onClose}
+      footer={<Button variant="ghost" onClick={props.onClose}>{t("Close")}</Button>}
+    >
+      {error !== undefined ? (
+        <InlineError error={error} />
+      ) : entries === undefined ? (
+        <div className="glp-row" style={{ justifyContent: "center", padding: 12 }}><Spinner /></div>
+      ) : entries.length === 0 ? (
+        <div className="glp-dim" style={{ textAlign: "center", padding: 12 }}>{t("No stashes.")}</div>
+      ) : (
+        <div className="glp-col" style={{ gap: 6, overflow: "auto", maxHeight: "min(60vh, 460px)" }}>
+          {entries.map((entry) => (
+            <div key={entry.ref} className="glp-col" style={{ gap: 6 }}>
+              <div className="glp-stash">
+                <div className="glp-row">
+                  <span className="glp-mono glp-faint" style={{ fontSize: 10.5 }}>{entry.ref}</span>
+                  <span className="glp-faint glp-ellipsis" style={{ fontSize: 10.5 }}>{formatDate(entry.date, "long")} · {entry.hash.slice(0, 8)}</span>
+                  <span className="glp-spacer" />
+                  <Button size="sm" variant="ghost" icon="eye" disabled={!!busy} busy={busy === `show:${entry.ref}`} onClick={() => {
+                    if (viewing?.ref === entry.ref) {
+                      setViewing(undefined)
+                      return
+                    }
+                    setBusy(`show:${entry.ref}`)
+                    rpc<string>("stashShow", { cwd: props.cwd, ref: entry.ref })
+                      .then((patch) => setViewing({ ref: entry.ref, patch }))
+                      .catch(errorToast)
+                      .finally(() => setBusy(undefined))
+                  }}>
+                    {viewing?.ref === entry.ref ? t("Hide diff") : t("View diff")}
+                  </Button>
+                  <Button size="sm" variant="ghost" icon="undo" disabled={!!busy} busy={busy === `pop:${entry.ref}`} onClick={() => void run(`pop:${entry.ref}`, entry.ref, () => rpc("stashPop", { cwd: props.cwd, ref: entry.ref }), "Stash restored")}>
+                    {t("Restore")}
+                  </Button>
+                  <Button size="sm" variant="ghost" disabled={!!busy} busy={busy === `apply:${entry.ref}`} onClick={() => void run(`apply:${entry.ref}`, entry.ref, () => rpc("stashApply", { cwd: props.cwd, ref: entry.ref }), "Stash applied")}>
+                    {t("Apply")}
+                  </Button>
+                  <Button size="sm" variant="ghost" icon="trash" disabled={!!busy} busy={busy === `drop:${entry.ref}`} onClick={async () => {
+                    if (busy) return
+                    const ok = await confirmDialog({
+                      title: t("Drop stash"),
+                      description: t("Drop {ref}: {message}? This cannot be undone.", { ref: entry.ref, message: entry.message }),
+                      confirm: t("Drop"),
+                      danger: true,
+                    })
+                    if (!ok) return
+                    await run(`drop:${entry.ref}`, entry.ref, () => rpc("stashDrop", { cwd: props.cwd, ref: entry.ref }), "Stash dropped")
+                  }}>
+                    {t("Drop")}
+                  </Button>
+                </div>
+                <strong style={{ fontSize: 12 }}>{entry.message}</strong>
+                {entry.branch ? <span className="glp-faint" style={{ fontSize: 10.5 }}>{t("On branch {branch}", { branch: entry.branch })}</span> : null}
+              </div>
+              {viewing?.ref === entry.ref ? <pre className="glp-stash-diff">{viewing.patch}</pre> : null}
+            </div>
+          ))}
+        </div>
+      )}
+    </Modal>
+  )
 }

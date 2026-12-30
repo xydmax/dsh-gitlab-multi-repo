@@ -397,7 +397,8 @@ export function apply(ctx: Ctx, config: Config = {}) {
   const gitMethods = [
     "log", "show", "branches", "mergedBranches", "outgoing", "diff", "mrDefaults", "stage", "unstage", "discard",
     "commit", "checkout", "createBranch", "createTag", "deleteBranch", "deleteBranches", "undoCommit", "deleteRemoteBranch", "merge",
-    "rebase", "cherryPick", "revert", "abort", "continue", "fetch", "pull", "pullFrom", "push", "pushBranch", "stash", "stashPop",
+    "rebase", "cherryPick", "revert", "abort", "continue", "fetch", "pull", "pullFrom", "push", "pushBranch",
+    "stash", "stashList", "stashShow", "stashApply", "stashPop", "stashDrop",
     "worktreeAdd", "worktreeRemove",
   ] as const
   for (const method of gitMethods) api[method] = (params) => (git as any)[method](params)

@@ -244,6 +244,10 @@ export const styles = String.raw`
 .glp-file-status[data-code="D"] { color: var(--glp-danger); }
 .glp-file-status[data-code="R"], .glp-file-status[data-code="C"] { color: var(--glp-accent); }
 .glp-file-status[data-code="U"] { color: var(--glp-danger); }
+.glp-change-name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; overflow: hidden; font-size: 11.5px; }
+.glp-change-base { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--glp-text); }
+.glp-change-dir { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: var(--glp-text-3); direction: rtl; }
+.glp-change-dir > span { direction: ltr; unicode-bidi: embed; }
 .glp-file-diff { border-top: 0.5px solid var(--glp-border-soft); border-bottom: 0.5px solid var(--glp-border-soft); background: var(--glp-panel-2); }
 .glp-commit-box { padding: 10px 10px 14px; display: flex; flex-direction: column; gap: 6px; border-top: 0.5px solid var(--glp-border-soft); }
 .glp-commit-box .glp-textarea { border-radius: var(--glp-radius); padding: 8px 10px; }
@@ -321,6 +325,8 @@ export const styles = String.raw`
 .glp-comment { border: 0.5px solid var(--glp-border); border-radius: var(--glp-radius); overflow: hidden; background: var(--glp-panel); }
 .glp-comment-head { display: flex; align-items: center; gap: 6px; padding: 5px 8px; background: var(--glp-panel-2); border-bottom: 0.5px solid var(--glp-border-soft); color: var(--glp-text-3); font-size: 11px; }
 .glp-comment-body { padding: 8px 10px; }
+.glp-stash { border: 0.5px solid var(--glp-border-soft); border-radius: 8px; background: var(--glp-panel-2); padding: 7px 9px; display: flex; flex-direction: column; gap: 6px; }
+.glp-stash-diff { margin: 0; max-height: 260px; overflow: auto; background: var(--glp-code); border-radius: 6px; padding: 8px; font-family: var(--glp-mono); font-size: 10.5px; line-height: 1.5; white-space: pre; }
 .glp-clamp { position: relative; }
 .glp-clamp-box { overflow: hidden; }
 /* Fade the cut-off line so the clamp reads as "more below"; mask-image is background-agnostic (light and dark). */

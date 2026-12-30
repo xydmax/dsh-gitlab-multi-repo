@@ -5,7 +5,7 @@ import { repositoryCheckout, resolveRepositoryChoice } from "../shared/repositor
 import { layout, type GraphRow } from "../shared/graph"
 import type { Branch, Commit, FileChange, ItemKind, MergeRequest, Overview } from "../shared/types"
 import { api, errorText, getPrefs, keys, openSessionAt, queryClient, rpc, toast, updatePrefs, useAgent, useBranches, useCommit, useDiff, useInbox, useItem, useLog, useMrs, useOverview, usePrefs, useRepositories } from "./api"
-import { CleanupDialog, CreateIssueDialog, CreateMrDialog, CreateTagDialog, MergeDialog, NewBranchDialog, PromptDialog, SavedRepliesDialog, authHint, finishBranch, finishWorktree, openExternal, errorToast } from "./actions"
+import { CleanupDialog, CreateIssueDialog, CreateMrDialog, CreateTagDialog, MergeDialog, NewBranchDialog, PromptDialog, SavedRepliesDialog, StashDialog, StashListDialog, authHint, finishBranch, finishWorktree, openExternal, errorToast } from "./actions"
 import { DiffView } from "./diff"
 import { itemSigil, modKeyLabel, setForge, t, useForge } from "./i18n"
 import { AccountsPanel } from "./accounts"
@@ -61,7 +61,7 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
   }
   const [branchOpen, setBranchOpen] = useState(false)
   const [pullFromOpen, setPullFromOpen] = useState(false)
-  const [dialog, setDialog] = useState<"newBranch" | "createMr" | "createIssue" | "newTag" | "cleanup" | "replies" | "settings" | undefined>()
+  const [dialog, setDialog] = useState<"newBranch" | "createMr" | "createIssue" | "newTag" | "cleanup" | "replies" | "settings" | "stash" | "stashes" | undefined>()
   const [mergeMr, setMergeMr] = useState<MergeRequest>()
   const [tagTarget, setTagTarget] = useState<string>()
   const [branchStart, setBranchStart] = useState<string>()
@@ -330,6 +330,8 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
       <CriticalCleanup open={canQuery && dialog === "cleanup"} candidates={cleanup} cwd={repoCwd} onClose={() => setDialog(undefined)} onDone={refresh} />
       <SavedRepliesDialog open={canQuery && dialog === "replies"} repo={current.remote?.path ?? ""} onClose={() => setDialog(undefined)} />
       <SettingsDialog open={dialog === "settings"} overview={current} onClose={() => setDialog(undefined)} />
+      <StashDialog open={canQuery && dialog === "stash"} cwd={repoCwd} changes={current.files.length} onClose={() => setDialog(undefined)} onDone={refresh} />
+      <StashListDialog open={canQuery && dialog === "stashes"} cwd={repoCwd} onClose={() => setDialog(undefined)} onDone={refresh} />
       <BranchPicker
         open={canQuery && (branchOpen || pullFromOpen)}
         mode={pullFromOpen ? "pull" : "manage"}
@@ -444,7 +446,7 @@ function BranchBar(props: {
   onPickBranch: () => void
   onPullFrom: () => void
   onRun: (id: string, work: () => Promise<void>) => Promise<boolean>
-  onDialog: (dialog: "createMr" | "newBranch" | "replies") => void
+  onDialog: (dialog: "createMr" | "newBranch" | "replies" | "stash" | "stashes") => void
   onMerge: (mr: MergeRequest) => void
   onCleanup: () => void
   onRefresh: () => void
@@ -499,8 +501,8 @@ function BranchBar(props: {
       void props.onRun("push", async () => { await rpc("push", { cwd: props.cwd, force: true }) })
     } },
     { type: "separator" },
-    { label: t("Stash"), icon: "archive", disabled: o.files.length === 0 || !!props.busy, onSelect: () => void props.onRun("stash", async () => { await rpc("stash", { cwd: props.cwd }); toast({ tone: "success", title: t("Stashed") }) }) },
-    { label: t("Pop stash ({count})", { count: o.stashes }), icon: "undo", disabled: o.stashes === 0 || !!props.busy, onSelect: () => void props.onRun("stashPop", async () => { await rpc("stashPop", { cwd: props.cwd }); toast({ tone: "success", title: t("Stash restored") }) }) },
+    { label: t("Stash…"), icon: "archive", disabled: o.files.length === 0 || !!props.busy, onSelect: () => props.onDialog("stash") },
+    { label: t("Stashes ({count})…", { count: o.stashes }), icon: "archive", disabled: o.stashes === 0 || !!props.busy, onSelect: () => props.onDialog("stashes") },
     { type: "separator" },
     { label: t("Clean up…"), icon: "archive", onSelect: props.onCleanup },
   ]
@@ -635,6 +637,11 @@ function ChangesView(props: { overview: Overview; cwd: string; onOpenItem: (kind
   const fileRow = (file: FileChange, group: string) => {
     const key = `${group}:${file.path}`
     const code = file.conflicted ? "U" : file.untracked ? "?" : group === "staged" ? file.index : file.worktree
+    const slash = file.path.lastIndexOf("/")
+    const base = slash >= 0 ? file.path.slice(slash + 1) : file.path
+    const dir = slash >= 0 ? file.path.slice(0, slash) : ""
+    const name = file.origPath ? `${file.origPath.split("/").pop()} → ${base}` : base
+    const full = file.origPath ? `${file.origPath} → ${file.path}` : file.path
     // Staging a conflicted file is how it is marked resolved, so it stays available there.
     const canStage = group !== "staged"
     const canUnstage = group === "staged" || (group === "changes" && file.index !== ".")
@@ -643,7 +650,11 @@ function ChangesView(props: { overview: Overview; cwd: string; onOpenItem: (kind
         <div className="glp-file" data-selected={expanded[key] ? "" : undefined} onClick={() => setExpanded((current) => ({ ...current, [key]: !current[key] }))}>
           <Icon name={expanded[key] ? "chevron-down" : "chevron-right"} size={10} />
           <span className="glp-file-status" data-code={code}>{code}</span>
-          <span className="glp-file-name" title={file.origPath ? `${file.origPath} → ${file.path}` : file.path}><span>{file.origPath ? `${file.origPath} → ${file.path}` : file.path}</span></span>
+          {/* Flat list: the base name stays up front, the folder trail follows in faint text, and the full path is in the tooltip. */}
+          <span className="glp-change-name" title={full}>
+            <span className="glp-change-base">{name}</span>
+            {dir ? <span className="glp-change-dir"><span>{dir}</span></span> : null}
+          </span>
           <span className="glp-file-actions">
             {canStage ? <IconButton icon="plus" label={file.conflicted ? t("Mark resolved") : t("Stage")} onClick={(event) => { event.stopPropagation(); void act("stage", () => rpc("stage", { cwd: props.cwd, paths: [file.path] })) }} /> : null}
             {canUnstage ? <IconButton icon="undo" label={t("Unstage")} onClick={(event) => { event.stopPropagation(); void act("unstage", () => rpc("unstage", { cwd: props.cwd, paths: [file.path] })) }} /> : null}

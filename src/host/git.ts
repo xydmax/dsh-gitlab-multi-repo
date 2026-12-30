@@ -3,7 +3,7 @@ import { readdir, readFile, realpath } from "node:fs/promises"
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 import { arg, batched, pathspec, run, type Log } from "./exec.ts"
 import { BRANCH_FORMAT, LOG_FORMAT, FIELD, parseBranches, parseLog, parseRemote, parseStatus, parseSubmodules, parseWorktrees, sameRepositoryPath } from "../shared/core.ts"
-import type { Branch, Commit, CommitDetails, CreateTagResult, MergeRequests, Operation, Overview, PrDefaults, Remote, RepositoryChoice } from "../shared/types.ts"
+import type { Branch, Commit, CommitDetails, CreateTagResult, MergeRequests, Operation, Overview, PrDefaults, Remote, RepositoryChoice, StashEntry } from "../shared/types.ts"
 
 const FACTS_TTL = 60_000
 const OPEN_MRS_TTL = 2 * 60_000
@@ -148,6 +148,13 @@ export function createGit(deps: GitDeps) {
   }
 
   const write = (cwd: string, args: readonly string[], remoteChange = false) => mutate(cwd, () => git(cwd, args), remoteChange)
+
+  /** Accepts only `stash@{N}` so a stray client value can never name another ref. */
+  const stashRef = (ref: unknown) => {
+    const value = String(ref ?? "stash@{0}")
+    if (!/^stash@\{\d+\}$/.test(value)) throw new Error(`"${value}" is not a stash reference.`)
+    return value
+  }
 
   const factsOf = async (cwd: string): Promise<GitFacts | null> => {
     const top = (await probe(cwd, ["rev-parse", "--show-toplevel", "--absolute-git-dir", "--git-common-dir"])).trim().split(/\r?\n/)
@@ -553,8 +560,29 @@ export function createGit(deps: GitDeps) {
         const repo = await remote(cwd)
         return git(cwd, ["push", "-u", repo?.name ?? "origin", arg(name)])
       }, true),
-    stash: ({ cwd }: { cwd: string }) => write(cwd, ["stash", "push", "--include-untracked"]),
-    stashPop: ({ cwd }: { cwd: string }) => write(cwd, ["stash", "pop"]),
+    stash: ({ cwd, message }: { cwd: string; message?: string }) => {
+      const note = (message ?? "").trim()
+      return write(cwd, ["stash", "push", "--include-untracked", ...(note ? ["-m", note] : [])])
+    },
+    stashList: async ({ cwd }: { cwd: string }): Promise<StashEntry[]> => {
+      // %gd = reflog selector (stash@{0}), %gs = the stash's reflog subject ("WIP on main: …" or "On main: <user message>").
+      const output = await probe(cwd, ["stash", "list", "--format=%gd%x1f%H%x1f%gs%x1f%at"])
+      return output.split("\n").filter(Boolean).map((line) => {
+        const [ref, hash, subject, date] = line.split(FIELD)
+        const info = /^(?:WIP on|On) ([^:]+): (.*)$/.exec(subject ?? "")
+        return { ref, hash, branch: info?.[1] ?? "", message: info?.[2] ?? subject ?? "", date: Number(date) }
+      })
+    },
+    stashShow: async ({ cwd, ref }: { cwd: string; ref: string }) => {
+      const target = stashRef(ref)
+      // Older git does not know --include-untracked on `stash show`; fall back to the tracked-only patch.
+      return git(cwd, ["stash", "show", "-p", "--include-untracked", "--no-color", target])
+        .catch(() => git(cwd, ["stash", "show", "-p", "--no-color", target]))
+    },
+    // async so an invalid ref rejects instead of throwing synchronously out of the method call.
+    stashApply: async ({ cwd, ref }: { cwd: string; ref: string }) => write(cwd, ["stash", "apply", stashRef(ref)]),
+    stashPop: async ({ cwd, ref }: { cwd: string; ref?: string }) => write(cwd, ["stash", "pop", ...(ref ? [stashRef(ref)] : [])]),
+    stashDrop: async ({ cwd, ref }: { cwd: string; ref: string }) => write(cwd, ["stash", "drop", stashRef(ref)]),
 
     worktreeAdd: ({ cwd, branch, base }: { cwd: string; branch: string; base: string }) =>
       mutate(cwd, async () => {

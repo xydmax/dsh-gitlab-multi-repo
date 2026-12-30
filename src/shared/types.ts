@@ -60,6 +60,19 @@ export interface Overview {
   gitlab: string | null
 }
 
+/** One entry of `git stash list`. */
+export interface StashEntry {
+  /** Reflog selector such as `stash@{0}`. */
+  ref: string
+  hash: string
+  /** The branch the stash was created on; empty when git's message does not name one. */
+  branch: string
+  /** The user's `-m` message, or git's default "WIP on …" text. */
+  message: string
+  /** Seconds since the Unix epoch. */
+  date: number
+}
+
 export interface Ref {
   name: string
   kind: "head" | "local" | "remote" | "tag"
