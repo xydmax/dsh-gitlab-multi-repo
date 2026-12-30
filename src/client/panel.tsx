@@ -78,7 +78,10 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
     setBranchOpen(false)
     setPullFromOpen(false)
     setBusy(undefined)
-  }, [repoCwd, canQuery, busy])
+    // `busy` must never be a dependency here: resetting it on every busy change
+    // would wipe the in-flight state right after run() sets it, before any
+    // spinner could be seen or the toolbar could stay disabled.
+  }, [repoCwd, canQuery])
 
   useEffect(() => {
     // Drop a failed/unavailable selection after the Host inventory confirms it is no longer selectable.
@@ -107,13 +110,15 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
   const unread = inbox.data?.notifications.filter((entry) => entry.unread).length ?? 0
   const proposed = agent.data?.actions.filter((action) => action.status === "proposed").length ?? 0
 
-  const refresh = () => {
-    if (!selection.selected) void queryClient.invalidateQueries({ queryKey: keys.repositories(props.cwd) })
-    void queryClient.invalidateQueries({ queryKey: ["overview", repoCwd] })
-    void queryClient.invalidateQueries({ queryKey: ["branches", repoCwd] })
-    void queryClient.invalidateQueries({ queryKey: ["log", repoCwd] })
-    void queryClient.invalidateQueries({ queryKey: ["outgoing", repoCwd] })
-    void queryClient.invalidateQueries({ queryKey: ["mrs", repoCwd] })
+  const refresh = async () => {
+    await Promise.all([
+      selection.selected ? null : queryClient.invalidateQueries({ queryKey: keys.repositories(props.cwd) }),
+      queryClient.invalidateQueries({ queryKey: ["overview", repoCwd] }),
+      queryClient.invalidateQueries({ queryKey: ["branches", repoCwd] }),
+      queryClient.invalidateQueries({ queryKey: ["log", repoCwd] }),
+      queryClient.invalidateQueries({ queryKey: ["outgoing", repoCwd] }),
+      queryClient.invalidateQueries({ queryKey: ["mrs", repoCwd] }),
+    ])
   }
 
   const refreshRepositories = () => {
@@ -121,17 +126,28 @@ function PanelBody(props: { sessionId: string; cwd: string; params?: MainParams 
     if (canQuery) void queryClient.invalidateQueries({ queryKey: keys.overview(repoCwd), exact: true })
   }
 
-  const run = async (id: string, work: () => Promise<void>) => {
-    if (busy) return
+  // Returns whether the work succeeded, so a caller can toast after the whole
+  // operation (the wait and the data refresh included) has settled.
+  const run = async (id: string, work: () => Promise<void>): Promise<boolean> => {
+    if (busy) return false
+    const startedAt = Date.now()
     setBusy(id)
+    let succeeded = false
     try {
       await work()
+      succeeded = true
     } catch (error) {
       errorToast(error)
     } finally {
+      // A quick operation (a LAN fetch, a stash) would clear the busy state before its
+      // spinner is even perceived, so hold it for a visible minimum, keep it up until
+      // the refreshed data arrives, and only then hand the toolbar back.
+      const elapsed = Date.now() - startedAt
+      if (elapsed < 400) await new Promise((resolve) => setTimeout(resolve, 400 - elapsed))
+      await refresh()
       setBusy(undefined)
-      refresh()
     }
+    return succeeded
   }
 
   const repo = overviewData?.remote?.path
@@ -427,7 +443,7 @@ function BranchBar(props: {
   onOpenItem: (kind: ItemKind, number: number) => void
   onPickBranch: () => void
   onPullFrom: () => void
-  onRun: (id: string, work: () => Promise<void>) => Promise<void>
+  onRun: (id: string, work: () => Promise<void>) => Promise<boolean>
   onDialog: (dialog: "createMr" | "newBranch" | "replies") => void
   onMerge: (mr: MergeRequest) => void
   onCleanup: () => void
@@ -501,17 +517,17 @@ function BranchBar(props: {
         <Button size="sm" icon="download" title={t("Pull from…")} disabled={!!props.busy} onClick={props.onPullFrom}>{t("Pull from…")}</Button>
         {o.upstream || !o.branch ? (
           <>
-            <button type="button" className="glp-icon-btn" title={t("Pull")} aria-label={`${t("Pull")} ${o.behind}`} disabled={!!props.busy || !o.upstream} onClick={() => void props.onRun("pull", async () => { await rpc("pull", { cwd: props.cwd }) })}>
+            <button type="button" className="glp-icon-btn" title={t("Pull")} aria-label={`${t("Pull")} ${o.behind}`} disabled={!!props.busy || !o.upstream} onClick={() => void props.onRun("pull", async () => { await rpc("pull", { cwd: props.cwd }) }).then((succeeded) => { if (succeeded) toast({ tone: "success", title: t("Pulled") }) })}>
               <span className="glp-ahead-behind" data-active={o.behind > 0 ? "" : undefined}>{props.busy === "pull" ? <span className="glp-spinner" style={{ width: 11, height: 11, borderWidth: 1.5 }} /> : <Icon name="download" size={13} />}{o.behind}</span>
             </button>
-            <button type="button" className="glp-icon-btn" title={t("Push")} aria-label={`${t("Push")} ${o.ahead}`} disabled={!!props.busy} onClick={() => void props.onRun("push", async () => { await rpc("push", { cwd: props.cwd, force: false }) })}>
+            <button type="button" className="glp-icon-btn" title={t("Push")} aria-label={`${t("Push")} ${o.ahead}`} disabled={!!props.busy} onClick={() => void props.onRun("push", async () => { await rpc("push", { cwd: props.cwd, force: false }) }).then((succeeded) => { if (succeeded) toast({ tone: "success", title: t("Pushed") }) })}>
               <span className="glp-ahead-behind" data-active={o.ahead > 0 ? "" : undefined}>{props.busy === "push" ? <span className="glp-spinner" style={{ width: 11, height: 11, borderWidth: 1.5 }} /> : <Icon name="upload" size={13} />}{o.ahead}</span>
             </button>
           </>
         ) : (
           <Button size="sm" icon="upload" busy={props.busy === "push"} disabled={!!props.busy} onClick={() => void props.onRun("push", async () => { await rpc("push", { cwd: props.cwd, force: false }) })}>{t("Publish")}</Button>
         )}
-        <IconButton icon="refresh" label={t("Fetch")} busy={props.busy === "fetch"} disabled={!!props.busy} onClick={() => void props.onRun("fetch", async () => { await rpc("fetch", { cwd: props.cwd }); props.onRefresh() })} />
+        <IconButton icon="refresh" label={t("Fetch")} busy={props.busy === "fetch"} disabled={!!props.busy} onClick={() => void props.onRun("fetch", async () => { await rpc("fetch", { cwd: props.cwd }) }).then((succeeded) => { if (succeeded) toast({ tone: "success", title: t("Fetched") }) })} />
         <Menu items={menu} label={t("More")} icon="dots" />
       </div>
       {o.operation ? (
@@ -997,7 +1013,7 @@ function BranchPicker(props: {
   busy: string | undefined
   onClose: () => void
   onRefresh: () => void
-  onRun: (id: string, work: () => Promise<void>) => Promise<void>
+  onRun: (id: string, work: () => Promise<void>) => Promise<boolean>
   onNewBranch: () => void
   onCleanup: () => void
 }) {
