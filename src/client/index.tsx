@@ -19,7 +19,11 @@ import { Button, Empty, Icon, Spinner, StateIcon, Toasts } from "./ui"
 type Ctx = any
 
 export const name = "gitlab-multi-repo"
-export const inject = ["slots", "sidebarRightTabs", "sidebarRight", "uiWorkspace"]
+// `remote:session` is the generated namespace behind `remote.session` (create,
+// prompt) and is injected separately from `remote` itself, exactly as the
+// official session controller declares it. `sessions` serves conversation
+// scopes; all three come from modules this client already injects below.
+export const inject = ["slots", "sidebarRightTabs", "sidebarRight", "uiWorkspace", "remote", "remote:session", "sessions"]
 
 const MAIN_ID = "dsh-gitlab-multi-repo/main"
 const ITEM_ID = "dsh-gitlab-multi-repo/item"

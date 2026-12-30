@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createGit } from "../src/host/git.ts"
@@ -71,6 +71,34 @@ test("a commit file diff compares against the commit's parent, not the working t
     // Root commit: every file is shown as added.
     const first = await git.diff({ cwd: repo, path: "note.txt", staged: false, untracked: false, commit: parent })
     assert.match(first, /\+before/)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test("an untracked directory is listed file by file in the overview", async () => {
+  const root = mkdtempSync(join(tmpdir(), "dsh-untracked-test-"))
+  const repo = join(root, "repo")
+  try {
+    execFileSync("git", ["init", "-b", "main", repo], { stdio: "ignore" })
+    runGit(repo, ["config", "user.email", "untracked-test@example.com"])
+    runGit(repo, ["config", "user.name", "Untracked Test"])
+    writeFileSync(join(repo, "tracked.txt"), "one\n")
+    runGit(repo, ["add", "tracked.txt"])
+    runGit(repo, ["commit", "-m", "first"])
+
+    mkdirSync(join(repo, "docs", "stories"), { recursive: true })
+    writeFileSync(join(repo, "docs", "stories", "a.feature"), "Feature: A\n")
+    writeFileSync(join(repo, "docs", "stories", "b.feature"), "Feature: B\n")
+    writeFileSync(join(repo, "docs", "stories", "c.feature"), "Feature: C\n")
+
+    const git = createGit({ log: () => {}, emitChanged: () => {} })
+    const overview = await git.overview({ cwd: repo })
+    const untracked = overview.files.filter((file) => file.untracked).map((file) => file.path)
+    assert.deepEqual(untracked.sort(), ["docs/stories/a.feature", "docs/stories/b.feature", "docs/stories/c.feature"])
+
+    const patch = await git.diff({ cwd: repo, path: "docs/stories/b.feature", staged: false, untracked: true })
+    assert.match(patch, /Feature: B/)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

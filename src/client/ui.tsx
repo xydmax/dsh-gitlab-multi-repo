@@ -520,14 +520,14 @@ export function Age(props: { date: string | number | undefined; title?: boolean 
   return <span title={props.title ? new Date(typeof props.date === "number" ? props.date * 1000 : String(props.date)).toLocaleString() : undefined}>{label}</span>
 }
 
-export function Clamp(props: { children: ReactNode; lines?: number; id?: string; open?: boolean; onOpen?: (open: boolean) => void }) {
-  const [own, setOwn] = useState<boolean | undefined>(undefined)
+export function Clamp(props: { children: ReactNode; lines?: number; id?: string; open?: boolean; revision?: number; onOpen?: (open: boolean) => void }) {
+  const [own, setOwn] = useState<{ revision: number | undefined; open: boolean } | undefined>(undefined)
   const [clamps, setClamps] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const lines = props.lines ?? 8
-  // When no explicit open state was given (undefined), each block toggles itself; a defined value (true/false from
-  // "Fold all"/"Unfold all") takes precedence and stays until the user clicks this block's own toggle.
-  const open = props.open === undefined ? own : props.open
+  // The parent's "Fold all"/"Unfold all" state wins until this block is toggled on its own. The override is tied to
+  // `revision`, so the next global click (which bumps it) resets the block instead of leaving it stuck open/closed.
+  const open = own && own.revision === props.revision ? own.open : props.open
   useLayoutEffect(() => {
     const element = ref.current
     if (!element || lines <= 0) {
@@ -546,18 +546,21 @@ export function Clamp(props: { children: ReactNode; lines?: number; id?: string;
   if (lines <= 0) return <div className="glp-clamp"><div className="glp-clamp-box"><div>{props.children}</div></div></div>
   return (
     <div className="glp-clamp">
-      <div className="glp-clamp-box" style={{ maxHeight: clamps && !open ? `${lines * 1.6}em` : undefined }}>
+      <div className="glp-clamp-box" data-clamped={clamps && !open ? "" : undefined} style={{ maxHeight: clamps && !open ? `${lines * 1.6}em` : undefined }}>
         <div ref={ref}>{props.children}</div>
       </div>
       {clamps ? (
         <button
           type="button"
           className="glp-clamp-toggle"
+          aria-expanded={!!open}
           onClick={() => {
-            setOwn(!open)
-            props.onOpen?.(!open)
+            const next = !open
+            setOwn({ revision: props.revision, open: next })
+            props.onOpen?.(next)
           }}
         >
+          <Icon name={open ? "chevron-up" : "chevron-down"} size={11} />
           {open ? t("Show less") : t("Show more")}
         </button>
       ) : null}

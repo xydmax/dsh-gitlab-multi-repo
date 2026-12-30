@@ -323,7 +323,11 @@ export const styles = String.raw`
 .glp-comment-body { padding: 8px 10px; }
 .glp-clamp { position: relative; }
 .glp-clamp-box { overflow: hidden; }
-.glp-clamp-toggle { margin-top: 3px; border: 0; background: transparent; color: var(--glp-link); cursor: pointer; padding: 0; font-size: 11.5px; }
+/* Fade the cut-off line so the clamp reads as "more below"; mask-image is background-agnostic (light and dark). */
+.glp-clamp-box[data-clamped] { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent); }
+/* A bordered pill in the plugin's control palette: distinct from body links, with a chevron and hover state. */
+.glp-root .glp-clamp-toggle, .glp-portal .glp-clamp-toggle { display: inline-flex; align-items: center; gap: 3px; margin-top: 5px; padding: 2px 9px 2px 7px; border: 0.5px solid var(--glp-border); border-radius: 999px; background: var(--glp-panel); color: var(--glp-text-2); cursor: pointer; font-size: 11.5px; line-height: 1.5; }
+.glp-root .glp-clamp-toggle:hover, .glp-portal .glp-clamp-toggle:hover { background: var(--glp-hover); color: var(--glp-text); }
 .glp-thread { border: 0.5px solid var(--glp-border); border-radius: 6px; margin: 6px 0; overflow: hidden; background: var(--glp-panel); }
 .glp-thread[data-resolved] { opacity: 0.72; }
 .glp-thread-hunk { background: var(--glp-code); font-family: var(--glp-mono); font-size: 10.5px; white-space: pre; overflow: auto; padding: 5px 8px; border-bottom: 0.5px solid var(--glp-border-soft); max-height: 130px; }

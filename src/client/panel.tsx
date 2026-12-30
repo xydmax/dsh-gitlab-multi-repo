@@ -514,7 +514,8 @@ function BranchBar(props: {
         </button>
         {upstreamNote() ? <span className="glp-upstream glp-ellipsis">{upstreamNote()}</span> : null}
         <span className="glp-spacer" />
-        <Button size="sm" icon="download" title={t("Pull from…")} disabled={!!props.busy} onClick={props.onPullFrom}>{t("Pull from…")}</Button>
+        {/* The branch picker closes as soon as a branch is chosen, so this button is the only visible place to show the pull-from spinner. */}
+        <Button size="sm" icon="download" title={t("Pull from…")} busy={props.busy === "pullFrom"} disabled={!!props.busy} onClick={props.onPullFrom}>{t("Pull from…")}</Button>
         {o.upstream || !o.branch ? (
           <>
             <button type="button" className="glp-icon-btn" title={t("Pull")} aria-label={`${t("Pull")} ${o.behind}`} disabled={!!props.busy || !o.upstream} onClick={() => void props.onRun("pull", async () => { await rpc("pull", { cwd: props.cwd }) }).then((succeeded) => { if (succeeded) toast({ tone: "success", title: t("Pulled") }) })}>
@@ -1053,8 +1054,7 @@ function BranchPicker(props: {
     if (slash < 1) return
     void props.onRun("pullFrom", async () => {
       await rpc("pullFrom", { cwd: props.cwd, remote: branch.name.slice(0, slash), branch: branch.name.slice(slash + 1) })
-      toast({ tone: "success", title: t("Pulled into current branch") })
-    })
+    }).then((succeeded) => { if (succeeded) toast({ tone: "success", title: t("Pulled into current branch") }) })
     props.onClose()
   }
   const row = (branch: Branch) => {

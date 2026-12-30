@@ -306,7 +306,10 @@ export function createGit(deps: GitDeps) {
       const found = await factsOf(cwd)
       if (!found || !existsSync(found.gitDir)) return null
       const [status, stashes] = await Promise.all([
-        git(cwd, ["status", "--porcelain=v2", "--branch", "-z"], signal),
+        // Without --untracked-files=all, `git status` collapses a wholly untracked
+        // directory into a single `dir/` entry; list its files individually so the
+        // changes panel can show and diff each one.
+        git(cwd, ["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"], signal),
         readFile(join(found.common, "logs", "refs", "stash"), "utf8").then((text) => text.split("\n").filter(Boolean).length, () => 0),
       ])
       const parsed = parseStatus(status)

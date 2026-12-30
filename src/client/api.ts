@@ -445,16 +445,43 @@ export async function openSessionAt(cwd: string): Promise<string> {
   return created.value.sessionId
 }
 
+/**
+ * Optional service lookup: reading `ctx[name]` throws when the service is not
+ * declared in `inject` (the `?.` chain cannot stop that), while `ctx.get(name)`
+ * resolves without the hard dependency. Try both so either spelling resolves.
+ */
+function service(name: string): any {
+  const ctx = pluginCtx()
+  try {
+    const viaGet = ctx.get?.(name)
+    if (viaGet) return viaGet
+  } catch {
+    // Unknown service name in this build.
+  }
+  try {
+    return ctx[name]
+  } catch {
+    return undefined
+  }
+}
+
 /** `ctx.remote.session` is a flat generated namespace: `remote.session.create`, never `remote.session.session.create`. */
 function sessionRemote(): any {
-  const remote = pluginCtx().remote?.session
+  let remote: any
+  try {
+    // The generated namespace is its own Cordis service (`remote:session`);
+    // fall back to the `remote.session` property for builds that fold it in.
+    remote = service("remote:session") ?? service("remote")?.session
+  } catch {
+    remote = undefined
+  }
   if (!remote?.create || !remote?.prompt) throw new Error("This DeepSeek Harness build cannot create sessions from a plugin.")
   return remote
 }
 
 function openSession(sessionID: string) {
   try {
-    pluginCtx().uiWorkspace?.openSession?.(sessionID)
+    service("uiWorkspace")?.openSession?.(sessionID)
   } catch {
     // The session exists even when navigation is unavailable.
   }
@@ -463,7 +490,7 @@ function openSession(sessionID: string) {
 /** The session's composer face, when the session is retained and its conversation scope is live. */
 function composerOf(sessionID: string): any {
   try {
-    const scope = pluginCtx().sessions?.scope?.(sessionID)
+    const scope = service("sessions")?.scope?.(sessionID)
     if (!scope) return undefined
     return scope.get?.("conversation")?.input?.for(scope)
   } catch {
@@ -473,7 +500,7 @@ function composerOf(sessionID: string): any {
 }
 
 export async function sendToChat(sessionID: string, text: string): Promise<boolean> {
-  const scope = pluginCtx().sessions?.scope?.(sessionID)
+  const scope = service("sessions")?.scope?.(sessionID)
   const conversation = scope?.get?.("conversation")
   if (conversation?.send) {
     try {

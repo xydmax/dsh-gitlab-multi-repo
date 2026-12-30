@@ -65,7 +65,9 @@ export function ItemPage(props: { repo: string; kind: ItemKind; number: number; 
   const [comment, setComment] = useState("")
   const [busy, setBusy] = useState<string>()
   const [editingProposal, setEditingProposal] = useState<AgentAction>()
-  const [foldAll, setFoldAll] = useState<boolean | undefined>(undefined)
+  const [foldAll, setFoldAll] = useState<{ open: boolean; revision: number } | undefined>(undefined)
+  // A new revision makes every Clamp drop its own per-block override, so repeating a global click re-applies it.
+  const fold = (open: boolean) => setFoldAll((current) => ({ open, revision: (current?.revision ?? 0) + 1 }))
   const agent = useAgent(props.sessionId)
   const prefs = usePrefs()[0]
   const overview = useOverview(props.cwd, { enabled: !!props.cwd })
@@ -181,7 +183,7 @@ export function ItemPage(props: { repo: string; kind: ItemKind; number: number; 
       : [
           { label: t("Pre-review with agent"), icon: "sparkles", onSelect: () => void preReview() },
           { label: t("Checkout"), icon: "download", onSelect: () => checkout() },
-          { label: t("Merge…"), icon: "mr", disabled: data.state !== "OPEN", onSelect: () => setDialog("merge") },
+          ...(data.state === "OPEN" ? [{ label: t("Merge…"), icon: "mr", onSelect: () => setDialog("merge") }] : []),
         ]),
   ]
 
@@ -228,6 +230,9 @@ export function ItemPage(props: { repo: string; kind: ItemKind; number: number; 
             </div>
             <div className="glp-item-actions">
               <Button size="sm" icon="comment" onClick={() => setDialog("comment")}>{t("Comment")}</Button>
+              {data.kind === "mr" && data.state === "OPEN" ? (
+                <Button size="sm" variant="primary" icon="mr" onClick={() => setDialog("merge")}>{t("Merge…")}</Button>
+              ) : null}
               {data.state === "OPEN" ? (
                 <Button size="sm" variant="ghost" icon="close" onClick={() => setDialog("close")}>{t("Close")}</Button>
               ) : data.state !== "MERGED" ? (
@@ -244,7 +249,8 @@ export function ItemPage(props: { repo: string; kind: ItemKind; number: number; 
               {data.assignees.map((name) => <span key={name} className="glp-chip"><Avatar name={name} size={12} /> {name}</span>)}
               {data.milestone ? <Pill>{t("Milestone")}: {data.milestone}</Pill> : null}
               {data.pr?.review ? <Pill tone={data.pr.review === "APPROVED" ? "success" : "accent"}>{data.pr.review === "APPROVED" ? t("Approved") : t("Review required")}</Pill> : null}
-              {data.pr?.mergeable ? <Pill tone={mergeability(data.pr.mergeable).tone}>{t(mergeability(data.pr.mergeable).label)}</Pill> : null}
+              {/* GitLab keeps reporting `mergeable` after the MR is merged/closed; the pill only makes sense while open. */}
+              {data.pr?.mergeable && data.state === "OPEN" ? <Pill tone={mergeability(data.pr.mergeable).tone}>{t(mergeability(data.pr.mergeable).label)}</Pill> : null}
             </div>
 
             {pending.length > 0 ? <AgentBanner actions={pending} onEdit={setEditingProposal} onDone={refresh} /> : null}
@@ -253,7 +259,7 @@ export function ItemPage(props: { repo: string; kind: ItemKind; number: number; 
               <DraftBanner draft={currentDraft ?? otherDraft!} own={!!currentDraft} onReview={() => setTab("files")} />
             ) : null}
 
-            <Clamp lines={prefs.foldItems ? 12 : 0} open={foldAll}>
+            <Clamp lines={prefs.foldItems ? 12 : 0} open={foldAll?.open} revision={foldAll?.revision}>
               <Markdown text={data.body || `_${t("No description.")}_`} repo={data.repo} onOpenItem={(kind, number) => nav.openItem({ repo: data.repo, kind, number })} />
             </Clamp>
 
@@ -269,7 +275,7 @@ export function ItemPage(props: { repo: string; kind: ItemKind; number: number; 
             <div className="glp-col" style={{ gap: 6 }}>
               <div className="glp-row">
                 <strong style={{ flex: 1 }}>{t("Comments")} {data.comments.length > 0 ? <span className="glp-faint">{data.comments.length}</span> : null}</strong>
-                {prefs.foldItems ? <><Button size="sm" variant="ghost" onClick={() => setFoldAll(true)}>{t("Fold all")}</Button><Button size="sm" variant="ghost" onClick={() => setFoldAll(false)}>{t("Unfold all")}</Button></> : null}
+                {prefs.foldItems ? <><Button size="sm" variant="ghost" onClick={() => fold(false)}>{t("Fold all")}</Button><Button size="sm" variant="ghost" onClick={() => fold(true)}>{t("Unfold all")}</Button></> : null}
               </div>
               {data.comments.length === 0 ? <div className="glp-faint">{t("No comments yet.")}</div> : null}
               {data.comments.map((entry, index) => (
@@ -286,7 +292,7 @@ export function ItemPage(props: { repo: string; kind: ItemKind; number: number; 
                     }}>{t("Add to chat")}</button>
                   </div>
                   <div className="glp-comment-body">
-                    <Clamp lines={prefs.foldItems ? 10 : 0} open={foldAll}><Markdown text={entry.body} repo={data.repo} onOpenItem={(kind, number) => nav.openItem({ repo: data.repo, kind, number })} /></Clamp>
+                    <Clamp lines={prefs.foldItems ? 10 : 0} open={foldAll?.open} revision={foldAll?.revision}><Markdown text={entry.body} repo={data.repo} onOpenItem={(kind, number) => nav.openItem({ repo: data.repo, kind, number })} /></Clamp>
                   </div>
                 </div>
               ))}
@@ -578,7 +584,8 @@ function FilesView(props: { repo: string; number: number; item: Item; draft: Dra
         <span className="glp-faint" style={{ fontSize: 11 }}>{files.data?.length ?? 0} {t("files changed")}</span>
         <span className="glp-spacer" />
         <Button size="sm" variant="ghost" onClick={() => setCollapsed(collapsed.size > 0 ? new Set() : new Set((files.data ?? []).map((file) => file.path)))}>
-          {collapsed.size === 0 ? t("Expand all") : t("Collapse all")}
+          {/* Nothing collapsed yet means the action is to collapse; the label names what the click will do. */}
+          {collapsed.size === 0 ? t("Collapse all") : t("Expand all")}
         </Button>
       </div>
       {draft ? <ReviewBar repo={props.repo} number={props.number} item={props.item} draft={draft} onDone={props.onRefresh} /> : null}
